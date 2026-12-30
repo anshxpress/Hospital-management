@@ -1,0 +1,1 @@
+Please refer this template for designing purpose : https://preclinic.dreamstechnologies.com/html/template/index.html
