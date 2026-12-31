@@ -63,8 +63,10 @@ exports.login = handler(async (req, res) => {
   const token = jwt.sign({ user_id: user.user_id }, process.env.REFRESH_TOKEN_SECRET,
     { algorithm: 'HS256', expiresIn: '7d', jwtid: randomUUID() });
   const [session] = await db.promise().query(
-    'INSERT INTO refresh_tokens (user_id, token, expires_at, device_info, ip_address) VALUES (?, ?, ?, ?, ?)',
-    [user.user_id, digest(token), new Date(Date.now() + week), req.get('user-agent')?.slice(0, 250) || null, req.ip]);
+    `INSERT INTO refresh_tokens (user_id, token, expires_at, device_info, ip_address)
+     SELECT user_id, ?, ?, ?, ? FROM users WHERE user_id=? AND isactive=1 AND password_hash=? AND user_type=?`,
+    [digest(token), new Date(Date.now() + week), req.get('user-agent')?.slice(0, 250) || null, req.ip, user.user_id, user.password_hash, user.user_type]);
+  if (!session.affectedRows) return unauthorized(res);
   await db.promise().query('UPDATE users SET last_login_at = NOW(), failed_login_attempts = 0 WHERE user_id = ?', [user.user_id]);
   res.cookie('jwt', token, { ...cookie, maxAge: week });
   res.json({ success: true, status: 200, message: 'Login successful', data: sessionData(user, session.insertId) });

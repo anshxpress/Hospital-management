@@ -61,7 +61,7 @@ router.get('/dashboarddata', async (req, res) => {
   }
 });
 
-const { handler, RequestError, validId } = require('../utils/transaction');
+const { handler, RequestError, validId, transaction } = require('../utils/transaction');
 
 router.post('/requests', handler(async (req, res) => {
   const { patient_id, testname, testcategory, referredby, priority } = req.body;
@@ -75,17 +75,46 @@ router.post('/requests', handler(async (req, res) => {
   res.status(201).json({ success:true, data:{ testid:result.insertId } });
 }));
 
-router.put('/updatelabtest', handler(async (req, res) => {
+const upload = require('multer')({
+  limits:{fileSize:5*1024*1024, files:1, fields:4, fieldSize:1024, parts:6}
+}).single('report');
+
+router.put('/updatelabtest', (req,res,next) => upload(req,res,err => {
+  if (!err) return next();
+  next(new RequestError(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400,'Upload one PDF up to 5 MB'));
+}), handler(async (req,res) => {
   const { performedby, reportlink, reportdate, testid } = req.body;
-  if (!testid || typeof performedby !== 'string' || !performedby.trim() ||
-      typeof reportlink !== 'string' || !/^https?:\/\/[^\s]+$/i.test(reportlink) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(reportdate)) throw new RequestError(400, 'Invalid report details');
-  const [result] = await pool.query(
-    `UPDATE labtest SET teststatus=2, reportlink=?, performedby=?, reportdate=?
-     WHERE testid=? AND isactive=1 AND teststatus IN (0,1) AND testdate<=?`,
-    [reportlink, performedby, reportdate, testid, reportdate]);
-  if (!result.affectedRows) throw new RequestError(409, 'Test is unavailable, already completed or dated after the report');
-  res.json({ message: 'Result recorded' });
+  const pdf = req.file;
+  if (!validId(testid) || typeof performedby !== 'string' || !performedby.trim() || performedby.length > 150 ||
+      typeof reportdate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(reportdate) ||
+      !Number.isFinite(Date.parse(reportdate)) || new Date(reportdate).toISOString().slice(0,10) !== reportdate) {
+    throw new RequestError(400,'Invalid report details');
+  }
+  if (pdf) {
+    if (reportlink || pdf.mimetype !== 'application/pdf' || pdf.buffer.subarray(0,5).toString() !== '%PDF-' ||
+        !pdf.buffer.subarray(-1024).includes('%%EOF')) throw new RequestError(400,'Choose a valid PDF without a separate URL');
+  } else if (typeof reportlink !== 'string' || !/^https?:\/\/[^\s]+$/i.test(reportlink) || reportlink.length > 2048) {
+    throw new RequestError(400,'Select a PDF or enter a report URL');
+  }
+  await transaction(async conn => {
+    const [result] = await conn.query(
+      `UPDATE labtest SET teststatus=2, reportlink=?, performedby=?, reportdate=?
+       WHERE testid=? AND isactive=1 AND teststatus IN (0,1) AND testdate<=?`,
+      [pdf ? '/api/lab/reports/'+testid : reportlink, performedby.trim(), reportdate, testid, reportdate]);
+    if (!result.affectedRows) throw new RequestError(409,'Test is unavailable, already completed or dated after the report');
+    if (pdf) await conn.query('INSERT INTO lab_reports(testid, document, uploaded_by) VALUES (?,?,?)',
+      [testid,pdf.buffer,req.user.user_id]);
+  });
+  res.json({success:true,message:'Result recorded'});
+}));
+
+router.get('/reports/:id',handler(async (req,res) => {
+  if (!validId(req.params.id)) throw new RequestError(400,'Invalid test');
+  const [[row]] = await pool.query(
+    'SELECT r.document FROM lab_reports r JOIN labtest l USING(testid) WHERE l.testid=? AND l.isactive=1 AND l.teststatus=2',
+    [req.params.id]);
+  if (!row) throw new RequestError(404,'Report unavailable');
+  res.set('X-Content-Type-Options','nosniff').attachment('report-'+req.params.id+'.pdf').send(row.document);
 }));
 
 //http://localhost:4000/labtest/pendingtests

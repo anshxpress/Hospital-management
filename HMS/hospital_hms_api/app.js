@@ -22,6 +22,14 @@ app.use((req, res, next) => {
         body instanceof Error || body?.sql || body?.sqlMessage ? 'Invalid request' : body?.message || 'Request failed';
       return json({ success: false, status: res.statusCode, message });
     }
+    // Opt in during migration so existing clients can continue to read direct lists.
+    if (req.get('X-HMS-Envelope') === '1') {
+      const result = { success:true, status:res.statusCode, data:body };
+      if (body && typeof body === 'object' && Object.hasOwn(body,'data')) result.data = body.data;
+      if (body?.message) result.message = body.message;
+      if (body?.pagination) result.pagination = body.pagination;
+      return json(result);
+    }
     return json(body);
   };
   next();
@@ -40,6 +48,7 @@ app.get('/', (_req, res) => res.json({ success: true }));
 app.use(['/auth', '/api/auth'], require('./src/routes/authRoutes'));
 app.post(['/users/login', '/users/user-login'], auth.login);
 app.use(verifyJWT);
+app.get('/api/dashboard', require('./src/controllers/dashboard'));
 
 function mount(paths, name, read = [], write = []) {
   const router = require('./src/routes/' + name);
@@ -53,6 +62,8 @@ function mount(paths, name, read = [], write = []) {
 
 const reception = ['RECEPTIONIST'];
 const directory = ['RECEPTIONIST', 'ACCOUNTANT'];
+const pharmacy = ['PHARMACY','PHARMACIST'];
+mount(['/api/medicines','/medicines'], 'medicines', pharmacy, pharmacy);
 mount('/profile', 'userdetails');
 mount('/users', 'users');
 mount('/cities', 'cities', reception);

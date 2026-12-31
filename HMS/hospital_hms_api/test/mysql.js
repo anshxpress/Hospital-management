@@ -8,7 +8,7 @@ const { once } = require('node:events');
 const { randomBytes } = require('node:crypto');
 const mysql = require('mysql2/promise');
 
-module.exports = async function start(t) {
+module.exports = async function start(t, beforeSprint2) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'hms-test-'));
   const data = path.join(temp, 'data');
   const args = ['--no-defaults', '--datadir=' + data, '--console'];
@@ -52,7 +52,7 @@ module.exports = async function start(t) {
   const password = randomBytes(20).toString('hex');
   await setup.query("ALTER USER CURRENT_USER() IDENTIFIED BY ?", [password]);
   Object.assign(process.env, {
-    DB_HOST:'127.0.0.1', DB_PORT:String(port), DB_USER:'root', DB_PASSWORD:password, DB_NAME:'hms_test',
+    DB_HOST:'127.0.0.1', DB_PORT:String(port), DB_USER:'root', DB_PASSWORD:password, DB_PASSWORD_FILE:'', DB_NAME:'hms_test',
     NODE_ENV:'test', SECRET_KEY:'test', ACCESS_TOKEN_SECRET:randomBytes(32).toString('hex'),
     REFRESH_TOKEN_SECRET:randomBytes(32).toString('hex')
   });
@@ -68,5 +68,18 @@ module.exports = async function start(t) {
   for (const script of ['migrate_billing.js','migrate_ot.js']) {
     execFileSync(process.execPath, [path.join(__dirname, '../scripts', script)], { windowsHide:true });
   }
+  if (beforeSprint2) await beforeSprint2(setup);
+  const upgrade = fs.readFileSync(path.join(__dirname, '../scripts/upgrade_sprint2.sql'), 'utf8');
+  await setup.query(upgrade);
+  await setup.query(upgrade);
+  // Exercise cutover only on the verified, disposable instance. All subsequent
+  // migration checks and app connections must use the replacement credential.
+  const replacement = randomBytes(32).toString('hex');
+  const file = path.join(temp, 'mysql-password');
+  fs.writeFileSync(file, replacement + '\n', {mode:0o600});
+  await setup.query("ALTER USER CURRENT_USER() IDENTIFIED BY ?", [replacement]);
+  process.env.DB_PASSWORD_FILE = file;
+  process.env.DB_PASSWORD = '';
+  execFileSync(process.execPath, [path.join(__dirname, '../scripts/check_schema.js')], { windowsHide:true });
   return setup;
 };

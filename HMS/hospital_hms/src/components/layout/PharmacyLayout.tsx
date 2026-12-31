@@ -2,10 +2,10 @@ import RoleLayout from './RoleLayout'
 const sections = [
   { title: 'Pharmacy', items: [
     { label: 'Dashboard', path: '/pharmacy/dashboard', icon: 'ti-layout-dashboard' },
-    { label: 'Prescriptions', path: '/pharmacy/prescriptions', icon: 'ti-pill', badge: 4 },
+    { label: 'Prescriptions', path: '/pharmacy/prescriptions', icon: 'ti-pill' },
     { label: 'Medicines', path: '/pharmacy/medicines', icon: 'ti-medicine-syrup' },
     { label: 'Stock', path: '/pharmacy/stock', icon: 'ti-package' },
-    { label: 'Low Stock Alerts', path: '/pharmacy/alerts', icon: 'ti-alert-triangle', badge: 3 },
+    { label: 'Low Stock Alerts', path: '/pharmacy/alerts', icon: 'ti-alert-triangle' },
     { label: 'Dispense Log', path: '/pharmacy/dispense', icon: 'ti-clipboard-list' },
   ]},
   { title: 'Finance', items: [

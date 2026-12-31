@@ -1,8 +1,10 @@
 // Metadata only. No DDL, hospital data, connection details or column values are returned.
 const required = {
-  users: 'user_id username full_name email mobile password_hash user_type isactive failed_login_attempts last_login_at created_at',
+  users: 'user_id username full_name email email_verified mobile password_hash user_type isactive failed_login_attempts last_login_at created_at',
   refresh_tokens: 'id user_id token is_revoked expires_at device_info ip_address',
   patient_access: 'user_id user_type patient_id',
+  patient_registration_guard: 'id',
+  billing_entries: 'id billing_id kind amount method request_id recorded_by created_at',
   patients: 'patient_id full_name gender date_of_birth age blood_group mobile alternate_mobile email address_line1 address_line2 city_id pincode marital_status emergency_contact_name emergency_contact_phone emergency_contact_relation allergies chronic_diseases created_by created_at isactive',
   patient_insurance: 'patient_id provider_name policy_number coverage_amount expiry_date created_by',
   departments: 'department_id department_name department_code description department_type hod_id contact_number email floor_number building_block created_by updated_by isactive',
@@ -10,15 +12,20 @@ const required = {
   doctor_certifications: 'doctor_id certificate_name',
   doctor_awards: 'doctor_id award_title award_year',
   doctor_schedules: 'schedule_id doctor_id day_of_week start_time end_time slot_duration break_start break_end max_patients is_opd is_ipd isactive',
-  appointments: 'appointment_id patient_id doctor_id appointment_date appointment_time appointment_type status reason fees discount',
+  password_resets: 'user_id token_digest expires_at created_at',
+  lab_reports: 'testid document uploaded_by created_at',
+  medicines: 'medicine_id medicine_name generic_name brand_name dosage_forms composition manufacturer description item_type category_name is_active',
+  medicine_batches: 'batch_id medicine_id batch_number manufacture_date expiry_date purchase_price selling_price mrp rack_location gst_percentage discount_percentage quantity_total quantity_available',
+  stock_movements: 'id batch_id quantity_delta reason recorded_by created_at',
+  appointments: 'slot_minutes appointment_id patient_id doctor_id appointment_date appointment_time appointment_type status reason fees discount',
   wards: 'ward_id ward_name floor_number ward_type isactive',
   rooms: 'room_id ward_id room_number room_type total_beds daily_charge status',
   beds: 'bed_id room_id bed_number bed_type daily_charge status',
-  admissions: 'admission_id patient_id doctor_id room_id bed_id status admission_date discharge_date admission_type reason attendant_name attendant_phone initial_deposit',
+  admissions: 'bed_daily_rate admission_id patient_id doctor_id room_id bed_id status admission_date discharge_date admission_type reason attendant_name attendant_phone initial_deposit',
   ipd_treatments: 'admission_id treatment_name treatment_date cost doctor_id notes',
   ipd_services: 'admission_id service_id service_name quantity total_amount service_date doctor_id',
   labtest: 'testid patient_id patientname testcategory testname testdate testtime teststatus priority reportdate reportlink performedby referredby isactive',
-  billing: 'id invoice_number patient_id doctor_id appointment_id admission_id bill_date due_date total_amount discount tax_amount net_amount payment_status payment_method notes isactive created_at',
+  billing: 'deposit_amount id invoice_number patient_id doctor_id appointment_id admission_id bill_date due_date total_amount discount tax_amount net_amount payment_status payment_method notes isactive created_at',
   billing_items: 'id billing_id description quantity unit_price amount',
   settings: 'setting_id setting_key setting_value created_at',
   ots: 'ot_id ot_name location status created_at',
@@ -35,6 +42,7 @@ const required = {
 async function checkSchema(db) {
   const [columns] = await db.query(
     `SELECT c.TABLE_NAME AS tbl, c.COLUMN_NAME AS col, c.CHARACTER_MAXIMUM_LENGTH AS len,
+            c.NUMERIC_PRECISION AS prec, c.NUMERIC_SCALE AS decimals, c.IS_NULLABLE AS nullable,
             c.EXTRA AS extra, t.ENGINE AS engine
        FROM information_schema.COLUMNS c
        JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=c.TABLE_SCHEMA AND t.TABLE_NAME=c.TABLE_NAME
@@ -55,13 +63,25 @@ async function checkSchema(db) {
       else if (table === 'billing' && name === 'invoice_number' && !(Number(column.len) >= 20)) problems.push('Invoice number requires 20 characters');
     }
   }
+  for (const [tbl,col] of [['admissions','bed_daily_rate'],['admissions','initial_deposit'],['billing','deposit_amount'],
+    ['billing','net_amount'],['billing_entries','amount'],['beds','daily_charge'],['rooms','daily_charge']]) {
+    const row = columns.find(r => r.tbl === tbl && r.col === col);
+    if (row && (row.prec !== 10 || row.decimals !== 2)) problems.push(tbl + '.' + col + ' requires DECIMAL(10,2)');
+    if (row && ['bed_daily_rate','deposit_amount'].includes(col) && row.nullable !== 'YES') problems.push(tbl + '.' + col + ' requires NULL for historical rows');
+  }
+  const [keys] = await db.query(`SELECT TABLE_NAME AS tbl, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS cols
+    FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND SUB_PART IS NULL
+    GROUP BY TABLE_NAME, INDEX_NAME`);
+  for (const [tbl,cols] of [['password_resets','token_digest'],['medicine_batches','medicine_id,batch_number'],['doctors','license_number'],['billing','invoice_number'],['billing_entries','billing_id,request_id']]) {
+    if (!keys.some(key => key.tbl === tbl && key.cols === cols)) problems.push('Missing unique key ' + tbl + '(' + cols + ')');
+  }
   return problems;
 }
 
 if (require.main === module) {
   const db = require('../src/config/db').promise();
   checkSchema(db).then(problems => {
-    if (!problems.length) console.log('Phase 1 metadata checks passed for', Object.keys(required).length, 'tables.');
+    if (!problems.length) console.log('Sprint 2 metadata checks passed for', Object.keys(required).length, 'tables.');
     else {
       console.error(problems.join('\n'));
       process.exitCode = 1;

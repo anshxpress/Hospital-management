@@ -9,7 +9,7 @@ const sections = [
     { label: 'Medical Records', path: '/patient/records', icon: 'ti-file-text' },
   ]},
   { title: 'Billing', items: [
-    { label: 'Invoices', path: '/patient/invoices', icon: 'ti-file-invoice', badge: 1 },
+    { label: 'Invoices', path: '/patient/invoices', icon: 'ti-file-invoice' },
     { label: 'Payments', path: '/patient/payments', icon: 'ti-credit-card' },
   ]},
   { title: 'Account', items: [

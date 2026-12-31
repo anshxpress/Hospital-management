@@ -18,8 +18,8 @@ export const appointmentService = {
     return response.data;
   },
 
-  getSlots: async (doctor_id: string, date: string, exclude?: string): Promise<string[]> => {
-    const res = await axios.get('/api/appointments/slots', { params: { doctor_id, date, exclude } })
+  getSlots: async (doctor_id: string, date: string, exclude?: string, patient_id?: string): Promise<string[]> => {
+    const res = await axios.get('/api/appointments/slots', { params: { doctor_id, date, exclude, patient_id:patient_id || undefined } })
     return res.data.data
   },
 

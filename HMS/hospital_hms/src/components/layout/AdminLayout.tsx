@@ -3,7 +3,7 @@ const adminSections = [
   { title: 'Main Menu', items: [
     { label: 'Dashboard', path: '/admin/dashboard', icon: 'ti-layout-dashboard' },
     { label: 'Calendar', path: '/admin/calendar', icon: 'ti-calendar' },
-    { label: 'Messages', path: '/admin/messages', icon: 'ti-messages', badge: 3 },
+    { label: 'Messages', path: '/admin/messages', icon: 'ti-messages' },
   ]},
   { title: 'Clinic', items: [
     { label: 'Doctors', path: '/admin/doctors', icon: 'ti-user-plus' },
@@ -45,7 +45,7 @@ const adminSections = [
     { label: 'Users', path: '/admin/users', icon: 'ti-user' },
     { label: 'Roles & Permissions', path: '/admin/roles', icon: 'ti-shield-lock' },
     { label: 'Reports', path: '/admin/reports', icon: 'ti-report' },
-    { label: 'Tickets', path: '/admin/tickets', icon: 'ti-ticket', badge: 2 },
+    { label: 'Tickets', path: '/admin/tickets', icon: 'ti-ticket' },
     { label: 'Announcements', path: '/admin/announcements', icon: 'ti-speakerphone' },
   ]},
   { title: 'Settings', items: [

@@ -28,6 +28,8 @@ const StatusBadge = ({ status }: Pick<Admission, "status">) => {
 
 export default function Admissions() {
 
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [admissions, setAdmissions] = useState<Admission[]>([])
 
   useEffect(() => {
@@ -35,16 +37,19 @@ export default function Admissions() {
   }, [])
 
   const fetchAdmissions = async () => {
-        try {
-            const res = await axios.get("/api/ipd/list")
-
-            setAdmissions(Array.isArray(res.data) ? res.data : res.data.data || [])
-
-        } catch (err) {
-            console.error(err)
-            setAdmissions([])
-        }
+    setLoading(true)
+    setFailed(false)
+    try {
+      const res = await axios.get('/api/ipd/list')
+      const rows = Array.isArray(res.data) ? res.data : res.data.data
+      if (!Array.isArray(rows)) throw new Error('Unexpected admission response')
+      setAdmissions(rows)
+    } catch {
+      setFailed(true)
+    } finally {
+      setLoading(false)
     }
+  }
 
   return (
     <div className="content pb-0">
@@ -102,6 +107,9 @@ export default function Admissions() {
 
                   <tbody>
 
+                    {loading && <tr><td colSpan={8}>Loading admissions…</td></tr>}
+                    {failed && <tr><td colSpan={8} role="alert">Unable to load admissions. <button className="btn btn-link" onClick={fetchAdmissions}>Retry</button></td></tr>}
+                    {!failed && !loading && !admissions.length && <tr><td colSpan={8}>No admissions found</td></tr>}
                     {admissions.map((a) => (
                       <tr key={a.admission_id}>
 

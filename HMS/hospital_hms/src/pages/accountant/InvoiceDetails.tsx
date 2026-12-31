@@ -13,6 +13,9 @@ export default function InvoiceDetails() {
   const navigate = useNavigate();
   const [invoice, setInvoice] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [entryError, setEntryError] = useState('');
+  const requestId = React.useRef('');
   const [settings, setSettings] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -37,7 +40,11 @@ export default function InvoiceDetails() {
 
   useEffect(() => {
     if (invoice && window.location.search.includes('print=true')) {
-        setTimeout(() => window.print(), 500);
+        const timer = window.setTimeout(() => {
+          window.print();
+          navigate('/accountant/invoices/' + id, { replace:true });
+        }, 500);
+        return () => window.clearTimeout(timer);
     }
   }, [invoice]);
 
@@ -63,6 +70,35 @@ export default function InvoiceDetails() {
     window.print();
   };
 
+  const refund = Number(invoice?.refund_due) > 0;
+  const limit = refund ? invoice?.refund_due : invoice?.balance_due;
+
+  const record = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving || !id || String(invoice.id) !== id) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const kind = refund ? 'refund' : 'payment';
+    if (!confirm('Record a completed ' + kind + ' of Rs. ' + fields.get('amount') + '?')) return;
+    setSaving(true);
+    setEntryError('');
+    try {
+      requestId.current ||= crypto.randomUUID();
+      await axiosInstance.post('/api/billing/' + id + '/entries', {
+        kind, method:fields.get('method'), amount:fields.get('amount'), request_id:requestId.current
+      });
+      requestId.current = '';
+      form.reset();
+      setInvoice(null);
+      setLoading(true);
+      await loadInvoice();
+    } catch (error:any) {
+      setEntryError(error.response?.data?.message || 'Could not confirm the entry. Check the history before retrying.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) return <div className="text-center p-5">Loading...</div>;
   if (!invoice) return <div className="text-center p-5">Invoice not found.</div>;
 
@@ -80,7 +116,7 @@ export default function InvoiceDetails() {
           </nav>
         </div>
         <div className="d-flex gap-2 mt-2 mt-md-0">
-          <Link to={`/accountant/invoices/edit/${id}`} className="btn btn-warning text-white"><i className="ti ti-edit me-1"></i>Edit Pay Info</Link>
+          {!invoice.needs_review && <Link to={`/accountant/invoices/edit/${id}`} className="btn btn-warning text-white">Edit notes</Link>}
           <button className="btn btn-primary" onClick={handlePrint}><i className="ti ti-printer me-1"></i>Print</button>
         </div>
       </div>
@@ -92,11 +128,11 @@ export default function InvoiceDetails() {
             <div>
               <div className="d-flex align-items-center gap-2 mb-2">
                 <i className="ti ti-heartbeat fs-32 text-primary"></i>
-                <h2 className="fw-bold mb-0 text-primary">{settings['hospital_name'] || 'CarePlus Hospital'}</h2>
+                <h2 className="fw-bold mb-0 text-primary">{settings['hospital_name'] || 'Hospital'}</h2>
               </div>
               <p className="text-muted mb-0">
-                {settings['hospital_address'] || '123 Health Avenue, Medical District, Cityville, State, 12345'}
-                <br/>Phone: {settings['hospital_phone'] || '(123) 456-7890'}
+                {settings['hospital_address']}
+                {settings['hospital_phone'] && <><br/>Phone: {settings['hospital_phone']}</>}
               </p>
             </div>
             <div className="text-end">
@@ -190,6 +226,36 @@ export default function InvoiceDetails() {
             </div>
           </div>
           
+          {invoice.needs_review ? <p role="alert">Historical invoice. Verify deposits and payments before settlement.</p> : <>
+            <div className="text-end mb-4">
+              <div>Admission deposit Rs. {invoice.deposit_amount}</div>
+              <div>Payments Rs. {invoice.payments}</div>
+              <div>Refunds Rs. {invoice.refunds}</div>
+              <h4>{refund ? 'Refund due' : 'Balance due'} Rs. {limit}</h4>
+            </div>
+            {invoice.entries.length > 0 && <table className="table">
+              <thead><tr><th>Recorded</th><th>Entry</th><th>Method</th><th>Amount</th></tr></thead>
+              <tbody>{invoice.entries.map((entry:any) => <tr key={entry.id}>
+                <td>{new Date(entry.created_at).toLocaleString()}</td><td>{entry.kind}</td>
+                <td>{entry.method}</td><td>Rs. {entry.amount}</td>
+              </tr>)}</tbody>
+            </table>}
+            {Number(limit) > 0 && <form className="d-print-none mb-4" onSubmit={record}>
+              <p>Record only money already received or returned.</p>
+              <div className="row g-2 align-items-end">
+                <label className="col-md-4">Amount
+                  <input className="form-control" name="amount" type="number" required min="0.01" max={limit} step="0.01" disabled={saving} />
+                </label>
+                <label className="col-md-4">Method
+                  <input className="form-control" name="method" required maxLength={50} disabled={saving} />
+                </label>
+                <div className="col-md-4"><button className="btn btn-primary" disabled={saving}>
+                  {refund ? 'Record refund' : 'Record payment'}
+                </button></div>
+              </div>
+              {entryError && <p className="text-danger" role="alert">{entryError}</p>}
+            </form>}
+          </>}
           {invoice.notes && (
             <div className="mt-4 pb-3">
               <h6 className="fw-semibold text-muted">Notes:</h6>

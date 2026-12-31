@@ -22,12 +22,15 @@ export default function AdmissionCharge({ kind }: { kind: 'treatment' | 'service
   const current = rows.find(row => String(row.admission_id) === id)
   const service = kind === 'service'
 
+  const [retry,setRetry] = useState(0)
   useEffect(() => {
+    setLoading(true)
+    setError("")
     api.get<Admission[]>('/api/ipd/list')
       .then(({ data }) => setRows(data.filter(row => row.status === 'ADMITTED')))
       .catch(() => setError('Unable to load active admissions.'))
       .finally(() => setLoading(false))
-  }, [])
+  }, [retry])
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -57,7 +60,7 @@ export default function AdmissionCharge({ kind }: { kind: 'treatment' | 'service
   return <div className="content">
     <h2 className="mb-3">{service ? 'Record service' : 'Record treatment'}</h2>
     <form className="card card-body col-xl-8" onSubmit={save}>
-      {error && <div role="alert" className="alert alert-danger">{error}</div>}
+      {error && <div role="alert" className="alert alert-danger">{error} {!rows.length && <button className="btn btn-link" type="button" onClick={()=>setRetry(n=>n+1)}>Retry</button>}</div>}
       <label className="form-label mb-3">Active admission
         <select className="form-select" required value={id} onChange={e => setId(e.target.value)}>
           <option value="">{loading ? 'Loading…' : rows.length ? 'Select admission' : 'No active admissions'}</option>

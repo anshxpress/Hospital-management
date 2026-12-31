@@ -33,53 +33,40 @@ export default function Rooms() {
     daily_charge: ""
     })
 
-    useEffect(() => {
-        fetchRooms()
-        fetchWards()
-    }, [])
+    const [failed,setFailed] = useState(false)
+    useEffect(() => { fetchRooms() }, [])
 
-    const fetchRooms = async () => {
-            try {
-                const res = await axios.get(`/api/ipd/rooms`)
-                const roomsData = Array.isArray(res.data)
-                ? res.data
-                : res.data.data || []
-                setRooms(roomsData)
-            } catch (error) {
-                console.error(error)
-            }
-    }
-
-    const fetchWards = async () => {
-        const res = await axios.get(`/api/ipd/wards`)
-        setWards(res.data)
+    async function fetchRooms() {
+        setFailed(false)
+        try {
+            const [locations, units] = await Promise.all([axios.get('/api/ipd/rooms'),axios.get('/api/ipd/wards')])
+            const rows = Array.isArray(locations.data) ? locations.data : locations.data.data
+            if (!Array.isArray(rows) || !Array.isArray(units.data)) throw new Error('Missing locations')
+            setRooms(rows)
+            setWards(units.data)
+        } catch { setFailed(true) }
     }
 
     const handleChange = (e: any) => {
         setForm({ ...form, [e.target.name]: e.target.value })
     }
 
-    const addRoom = async () => {
-        await axios.post(`/api/ipd/rooms`, form)
-        setShowModal(false)
-        fetchRooms()
-    }
-
-    const updateRoom = async () => {
-        await axios.put(`/api/ipd/rooms/${editingId}`, form)
-        setShowModal(false)
-        fetchRooms()
-    }
-
-    const deleteRoom = async (id: number) => {
-        if (!window.confirm("Delete this room?")) return
-        await axios.delete(`/api/ipd/rooms/${id}`)
-        fetchRooms()
+    async function saveRoom(id?:number) {
+        if (id && !window.confirm('Delete this room?')) return
+        try {
+            if (id) await axios.delete('/api/ipd/rooms/'+id)
+            else if (isEditing) await axios.put('/api/ipd/rooms/'+editingId,form)
+            else await axios.post('/api/ipd/rooms',form)
+            closeModal()
+            await fetchRooms()
+        } catch (error:any) {
+            alert(error.response?.data?.message || 'Unable to save room change. Try again.')
+        }
     }
 
     const openEditModal = (room: Room) => {
 
-        console.log("Edit clicked", room)
+
 
         setIsEditing(true)
         setEditingId(room.room_id)
@@ -89,7 +76,7 @@ export default function Rooms() {
             room_number: room.room_number,
             room_type: room.room_type,
             total_beds: room.total_beds.toString(),
-            daily_charge: room.daily_charge.toString()
+            daily_charge: String(room.daily_charge ?? '')
         })
 
         setShowModal(true)
@@ -111,6 +98,7 @@ export default function Rooms() {
 
   return (
     <div className="content pb-0">
+      {failed && <div role="alert" className="alert alert-danger">Unable to load rooms or wards. <button className="btn btn-link" onClick={fetchRooms}>Retry</button></div>}
 
       <div className="page-breadcrumb mb-4">
         <h2 className="fw-bold">Room Management</h2>
@@ -174,7 +162,7 @@ export default function Rooms() {
 
                                         <button
                     className="btn btn-sm btn-soft-danger"
-                    onClick={() => deleteRoom(r.room_id)}
+                    onClick={() => saveRoom(r.room_id)}
                     >
                     <i className="ti ti-trash"></i>
                     </button>
@@ -274,7 +262,7 @@ export default function Rooms() {
 
                 <button
                     className="btn btn-primary"
-                    onClick={isEditing ? updateRoom : addRoom}
+                    onClick={() => saveRoom()}
                 >
                     {isEditing ? "Update Room" : "Save Room"}
                 </button>

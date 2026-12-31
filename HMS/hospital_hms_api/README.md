@@ -1,4 +1,4 @@
-# HMS Phase 1 development guide
+# HMS Sprint 2 development guide
 
 The Express API and React client now share one session flow. This branch is for development and testing. Review access assignments, the existing database and billing rules before using it with hospital records.
 
@@ -17,14 +17,41 @@ Use Node 22 and MySQL 8. Run `npm ci` in both `hospital_hms_api` and `hospital_h
 1. Compare a backed-up staging copy with `scripts/core.sql`. Check column names, types, constraints, status values and InnoDB support. The baseline was derived from the application queries. It has not been compared with a live hospital schema.
 2. In the selected staging database, run `scripts/patient_access.sql` and then `scripts/upgrade_phase1.sql`. These scripts add the assignment table and missing appointment type column. The former empty dump contains no usable schema. Keep the original database and existing patient identifiers intact.
 3. Verify `refresh_tokens.id` auto-increments, `token` holds at least 64 characters, `is_revoked` defaults to zero, and the timestamps match the server timezone. Old sessions must sign in again. Test the original login password pepper against a dedicated test account.
-4. Run `npm run db:check` with the API environment pointing to the staging database. It reads MySQL metadata only and exits with a nonzero status if required tables, columns or selected transaction and length checks fail. It does not inspect patient data or write to the database. Compare status values, data types, indexes, defaults and foreign keys separately. Check booking rules and role assignments before rollout. The application never infers a patient relationship from matching user and patient numbers. No assignments are created by the upgrade. Check historical rows where a legacy patient write produced only a user account.
-5. The API never migrates a database at startup. Apply approved changes separately. If rollout fails, restore the previous build and staging snapshot together before retrying.
+4. Confirm the billing and OT tables are present. If missing, review and run the corresponding migration below. Run `scripts/upgrade_sprint2.sql` on the backed-up staging copy before starting this version. Rerun the current script if you installed the first Sprint 2 changes. It adds nullable snapshots for rates, deposits and appointment durations, a patient registration lock, billing history, password resets, lab reports and inventory tables. If medicine tables already exist, compare their types, keys and constraints with the script first. Existing tables are preserved. It can be run again. MySQL DDL can commit individually, so keep the backup until verification finishes.
+5. Run `npm run db:check` with the API environment pointing to the staging database. It reads MySQL metadata only and exits with a nonzero status if required tables, columns or selected transaction and length checks fail. It does not inspect patient data or write to the database. Compare status values, data types, indexes, defaults and foreign keys separately. Check booking rules and role assignments before rollout. The application never infers a patient relationship from matching user and patient numbers. No assignments are created by the upgrade. Check historical rows where a legacy patient write produced only a user account.
+6. The API never migrates a database at startup. Apply approved changes separately. If rollout fails, restore the previous build and staging snapshot together before retrying.
 
 ### Empty development database
 
-Run `scripts/core.sql` once in the empty database, followed by `scripts/patient_access.sql`. The appointment type column is included. With the development database selected through the local API environment, run `node scripts/migrate_billing.js` and `node scripts/migrate_ot.js`. This provides the tables used by the Phase 1 workflows. The development baseline includes supporting tables for notices, cities, complaints, profiles, contacts and testimonials. Their UI work remains outside Phase 1.
+Run `scripts/core.sql` once in the empty database, followed by `scripts/patient_access.sql`. The appointment type column is included. With the development database selected through the local API environment, run `node scripts/migrate_billing.js` and `node scripts/migrate_ot.js`. Then run `scripts/upgrade_sprint2.sql` in the same database and verify with `npm run db:check`. The development baseline includes supporting tables for notices, cities, complaints, profiles, contacts and testimonials. Their UI work remains outside Phase 1.
 
 Provision an administrator through the organization's account setup process. The application expects a bcrypt hash of the password followed by the existing server pepper. No demo account is seeded. The integration tests provision their own temporary accounts automatically.
+
+## Sprint 2 rollout checks
+
+- Confirm a unique key on `doctors.license_number` and the expected DECIMAL(10,2) money fields. Review schema mismatches before deployment. Exercise a new registration and a duplicate on staging after running the migration. Keep linked patients and historical invoices intact.
+- Review old generated doctor numbers, missing credentials and missing qualifications with the hospital. Staff must compare the registration number with the original certificate. The API accepts up to 100 characters with digits, letters, spaces, periods, slashes and hyphens, requires a digit and rejects the old generated pattern. It does not check a licensing registry.
+- Patient matching uses active records, case-insensitive names with collapsed spaces, and mobile digits. Equal dates of birth or either date missing trigger a conflict for the same name and phone. Check the existing record before retrying. Patients with different known birth dates can share a phone and name. The application never merges records automatically.
+- Historical invoices with a NULL deposit snapshot remain read-only. Reconcile these separately against receipts and refund records. Review earlier stays missing a rate, a deposit amount or valid timestamps against the original records before importing them. Leave uncertain amounts unset. A verified zero rate or zero deposit is allowed.
+- Confirm the bed pricing policy and refund process with the billing office before release. Compare a sample of completed stays and outstanding amounts with expected results on staging. Test restoring the snapshot and previous application build together.
+
+### Database credential cutover
+
+The database owner must rotate the previously committed credential. Provide the replacement through the host secret store or a protected file outside the repository. Set `DB_PASSWORD_FILE` to the file path to override `DB_PASSWORD`. An unreadable or empty file stops startup. Keep the existing login pepper separate. Rehearse on staging first. Switch all API, migration and reporting processes together, restart connection pools, verify `npm run db:check` and a dedicated test login, then retire the old credential and its sessions. Remove stale copies from local environments and deployment jobs. If cutover fails, use a newly issued credential for recovery. The test harness rotates only its disposable instance.
+
+## Recovery email and report storage
+
+Configure `RECOVERY_ORIGIN` as the exact frontend origin without a trailing slash. Production requires HTTPS. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM` through the service environment. Port 465 uses implicit TLS. Other ports require STARTTLS. Without the settings the recovery request returns 503. Rehearse delivery on staging with a dedicated account before enabling it.
+
+In Admin → Users, confirm ownership of the address before choosing **Confirm recovery email**. Review any existing `email_verified` values on staging before enabling delivery. Changing the address clears confirmation. Disabling recovery, a password or role change, and disabling the account invalidate pending links. The request response is the same for eligible and unknown addresses. The link contains a one-time token in the URL fragment and expires in 15 minutes. Only a digest is stored. A successful reset revokes sessions. Per-process request limits are supplemented by a one-minute resend delay per account. Use shared gateway limits for multiple replicas.
+
+Lab and admin users can complete a pending test with an existing HTTP(S) link or one PDF of up to 5 MiB. The service checks MIME type, PDF header and end marker. These checks do not scan for malware. Uploaded reports are stored in MySQL with the test ID and uploader, and downloaded as attachments. Plan capacity, backup, retention and scanning for the report store. Allow sufficient request and MySQL packet size for a 5 MiB upload. Existing external links remain subject to the external host's access rules.
+
+## Scheduling and inventory
+
+Weekly hours may touch but cannot overlap for the same doctor and day. Schedule changes preserve existing visits. New bookings and reschedules store the duration selected from the schedule. For older records without a duration, the service uses the longest matching historical or current outpatient slot, then 15 minutes if no hours match. Check earlier appointments and overlapping legacy schedules against local policy. The doctor and patient are both checked at booking, including partial overlaps with a different doctor.
+
+Pharmacy → Medicines creates, edits or archives an item. Pharmacy → Stock receives a new lot and records corrections with a reason and staff identifier. Stock adjustments require the displayed quantity, cannot make stock negative and cannot exceed the received quantity. Lots with remaining stock prevent archiving. Pharmacy → Alerts lists batches with at most 10 units or expiry within 30 days, including expired batches. These are initial thresholds. Stock counts include expired units until the physical stock is reconciled. Prescription dispensing, orders and sales are separate future workflows.
 
 ## Access decisions to review
 
@@ -33,13 +60,13 @@ All non-authentication business routes require a current bearer token, active ac
 | Role | Access |
 | --- | --- |
 | Receptionist | Patient registration and editing, appointments, doctor and schedule lookup, cities |
-| Doctor | Assigned patient records and insurance |
-| Patient or legacy USER | Assigned records through /api/patients |
+| Doctor | Assigned patient records, their next hospital visit and insurance |
+| Patient or legacy USER | Assigned records through /api/patients and their upcoming visits |
 | Insurance | Assigned patient summaries and insurance |
 | Accountant | Billing, settings lookup, patient summaries and doctor directory |
 | Lab | Laboratory queue, requests, results and history |
 | HR | Department lookup |
-| Pharmacy | No pharmacy business API enabled in this phase |
+| Pharmacy or legacy PHARMACIST | Medicines, batch stock, alerts and stock movements |
 
 Receptionists cannot deactivate patients. In Admin → Users, choose Patient access next to an eligible account. Confirm the account, patient ID and phone before granting or removing a record. The API supports listing current assignments with `GET /users/:userId/patients`. Administrators grant a documented association with `PUT /users/:userId/patients/:patientId` and revoke it with `DELETE` on the same path. The grant is bound to the account's role. Role changes remove existing assignments and revoke sessions. Password resets and disabled accounts also revoke sessions. The local login limiter is per API process and client IP. Multi-instance deployments need shared enforcement.
 
@@ -52,28 +79,36 @@ Use the API origin as the base. The checked-in Postman collection includes safe 
 | Sign in | POST /api/auth/login | JSON usernameOrEmail and password. Returns data.accessToken and data.user, sets a refresh cookie |
 | Renew session | GET /api/auth/refresh | Requires the cookie. Returns the current user and a new bearer token |
 | End session | POST /api/auth/logout | Revokes the session and clears the cookie |
+| Recovery | POST /auth/forgot-password or /auth/reset-password | Submit email to request a link, then token and password to reset |
+| Dashboard | GET /api/dashboard | Counts and up to ten rows chosen by authenticated role. Doctor, patient and insurance views use patient_access. HR shows departments. Admin, reception and lab retain their own endpoints |
+| Medicines | GET or POST /api/medicines, PUT /api/medicines/editMedicine/:id, DELETE /api/medicines/deleteMedicine/:id | Active catalog, update or archive |
+| Stock | GET or POST /api/medicines/batches, POST /api/medicines/batches/:id/adjust, GET /api/medicines/movements | Receive with medicine_id, batch_number, expiry_date, quantity_total. For adjustments send expected_quantity, quantity_delta and reason |
 | Patients | GET or POST /api/patients, GET or PUT or DELETE /api/patients/:id | Accepts full_name and mobile, with name and phone aliases. Legacy /patients routes use the same records |
 | Doctors | GET or POST /api/doctors, GET or PUT or DELETE /api/doctors/:id | Legacy /api/admindoctors remains available |
 | Outpatient hours | GET or POST /api/schedules, PUT or DELETE /api/schedules/:id | Full English weekday names and 24-hour times. Configure weekly hours on the admin doctor profile |
-| Availability | GET /api/appointments/slots?doctor_id=1&date=2099-01-05 | Returns available HH:mm values. Uses database time and weekday. No hours means no slots |
+| Availability | GET /api/appointments/slots?doctor_id=1&patient_id=1&date=2099-01-05 | Optional patient_id filters conflicts. Use exclude for the appointment being rescheduled. Returns available HH:mm values. Uses database time and weekday. No hours means no slots |
 | Visits | GET /api/appointments?range=today | Also supports history and upcoming. Create with patient_id, doctor_id, date, time, type and notes |
 | Appointment status | PATCH /api/appointments/:id/status | Submit status. DELETE cancels and preserves history |
 | IPD | POST /api/ipd/admit, GET /api/ipd/list, GET /api/ipd/:id | Admission requires patient_id, doctor_id, admission_type, room_id and bed_id |
 | Charges | POST /api/ipd/add-treatment or /api/ipd/add-service | Uses an active admission and its assigned doctor |
 | Discharge | POST /api/ipd/discharge, GET /api/ipd/discharges | Send admission_id. The server releases the recorded bed in the same transaction |
-| Laboratory | POST /api/lab/requests, GET /api/lab/pendingtests, PUT /api/lab/updatelabtest | Completion requires testid, performedby, reportdate and reportlink. Legacy /labtest remains available |
-| Invoices | GET /api/billing/sources/:patientId, GET or POST /api/billing, GET or PUT or DELETE /api/billing/:id | Import completed visit fees or discharged inpatient treatments and services. Review line items before issuing |
+| Laboratory | POST /api/lab/requests, GET /api/lab/pendingtests, PUT /api/lab/updatelabtest | Completion requires testid, performedby, reportdate and either reportlink in JSON or report as multipart PDF. Legacy /labtest remains available |
+| Report download | GET /api/lab/reports/:testid | Authenticated PDF attachment for active completed tests |
+| Invoices | GET /api/billing/sources/:patientId, GET or POST /api/billing, GET or PUT or DELETE /api/billing/:id | Import completed visit fees or discharged stay charges, including bed days. Only notes are editable after issue |
+| Receipts and refunds | POST /api/billing/:id/entries | Send kind (payment or refund), amount, method and request_id. Retry the same operation with the same ID |
 
-The canonical patient and appointment lists use a data property. Existing laboratory and IPD endpoints retain their direct list formats. Errors carry success=false, status and message. A 401 requires a session refresh, a 403 indicates insufficient privileges and a 409 indicates conflicting state.
+For a consistent JSON response across older and newer routes, send the request header `X-HMS-Envelope: 1` to get success, status and data on successful requests. This does not change binary responses. Without that header the canonical patient and appointment lists use a data property. Existing laboratory and IPD endpoints retain their direct list formats. Errors carry success=false, status and message. A 401 requires a session refresh, a 403 indicates insufficient privileges and a 409 indicates conflicting state.
 
-Billing computes line values from quantity and unit price. Tax and discount are entered amounts. Imported charges can be reviewed and adjusted. Bed-day pricing, deposits, payments and refunds require separate reconciliation. Issued invoice edits are limited to status, payment method and notes. Invoice deletion marks the record inactive.
+The server computes line totals in cents. The client sends tax and discount as amounts. The bed rate is saved at admission, falling back to the room rate only if the bed rate is absent. Each started 24-hour period between admission and discharge counts as one day, with a minimum of one. Imported charges are checked again at issue. Use a manual invoice for unrelated charges. New invoices start with no receipts. The admission deposit is credited once against the net amount.
+
+The invoice detail returns `deposit_amount`, `payments`, `refunds`, `balance_due`, `refund_due` and the entry history. A zero balance marks the invoice Paid even if excess deposit remains to be returned. Record only completed transfers. This API does not initiate bank transfers. Payments cannot exceed the remaining debt. Refunds cannot exceed the excess deposit. Use a distinct request ID (8–64 letters, digits, underscores or hyphens) for each transaction. Entry history and funded invoices cannot be deleted through the API.
 
 ## Verification
 
 Run `npm run build` in the client directory and `npm test` in the API directory. The integration suite requires `mysqld` on PATH. It initializes a separate temporary MySQL directory, listens on a loopback port, selects a synthetic database and cleans it up on completion. It never uses the application's configured database. An intentional ER_SIGNAL_EXCEPTION during the rollback test simulates a failed discharge.
 
-The tests cover session revocation, role enforcement, patient associations, duplicate bookings, bed contention, rollback, laboratory integrity and invoice totals. The build checks TypeScript and Vite. Staging migration and local policy validation remain outstanding.
+The tests cover session revocation, role enforcement, patient associations, duplicate bookings, bed contention, rollback, laboratory integrity, invoice totals, repeat migration, concurrent payments, refunds and historical data preservation. The build checks TypeScript and Vite. Staging migration and local policy validation remain outstanding.
 
 ### Browser workflows
 
-Run `npm run test:browser` in the client directory after installing both workspaces. The suite uses Playwright Core with installed Chrome. Set `HMS_BROWSER=msedge` to use Edge. A temporary Vite server, Express API and MySQL instance run on loopback with synthetic accounts. The browser blocks external requests. The suite covers scheduling, registration, check-in, insurance, assignments, admissions, discharge, laboratory results, invoice imports, the print request and session handling. Printing is intercepted so the suite never contacts a printer.
+Run `npm run test:browser` in the client directory after installing both workspaces. The suite uses Playwright Core with installed Chrome. Set `HMS_BROWSER=msedge` to use Edge. A temporary Vite server, Express API and MySQL instance run on loopback with synthetic accounts. The browser blocks external requests. The suite covers scheduling, registration, check-in, insurance, assignments, admissions, discharge, laboratory results, invoice imports, recording a payment, the print request and session handling. The suite also covers dashboard loading, IPD retry, PDF downloads, stock changes and account recovery. A test-only in-memory mailbox captures reset links. Printing is intercepted so the suite never contacts a printer.

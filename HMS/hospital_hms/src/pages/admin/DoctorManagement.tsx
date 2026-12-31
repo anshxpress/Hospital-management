@@ -14,6 +14,7 @@ const emptyForm = {
   phone: '',
   experience: 0,
   degree: '',
+  licenseNumber: '',
   available: true,
   certifications: [] as string[],
   awards: [] as { title: string; year: string }[],
@@ -142,6 +143,7 @@ export default function DoctorManagement() {
       phone: doc.phone,
       experience: doc.experience,
       degree: doc.degree || '',
+      licenseNumber: doc.licenseNumber || '',
       available: doc.available,
       certifications: doc.certifications || [],
       awards: doc.awards || [],
@@ -340,6 +342,9 @@ export default function DoctorManagement() {
                   </div>
 
                   <h5 className="mb-1 fw-bold">{doc.name}</h5>
+                  {doc.licenseNumber
+                    ? <p className="text-muted fs-13 mb-1">Registration {doc.licenseNumber}</p>
+                    : <p className="text-danger fs-13 mb-1">Registration needs review</p>}
                   <p className="text-primary mb-2 fs-14 fw-medium">{doc.specialization}</p>
                   <p className="text-muted fs-13 mb-2">{doc.department}</p>
 
@@ -538,6 +543,11 @@ function DoctorFormFields({
       <div className="col-md-6">
         <label className="form-label fw-medium">Phone</label>
         <input name="phone" className="form-control" placeholder="+91 98765 43210" value={form.phone} onChange={handleChange} />
+      </div>
+      <div className="col-md-6">
+        <label className="form-label fw-medium" htmlFor="doctor-registration">Registration number *</label>
+        <input id="doctor-registration" name="licenseNumber" required maxLength={100} className="form-control" value={form.licenseNumber} onChange={handleChange} />
+        <small>Enter the number on the doctor's registration certificate.</small>
       </div>
       <div className="col-md-3">
         <label className="form-label fw-medium">Experience (Years)</label>

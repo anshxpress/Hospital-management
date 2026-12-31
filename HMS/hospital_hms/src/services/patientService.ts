@@ -35,7 +35,7 @@ export const patientService = {
       mobile: patientData.phone,
       email: patientData.email,
       gender: patientData.gender || 'Unknown',
-      created_by: 'Admin'
+      date_of_birth: patientData.date_of_birth || null
     };
     const response = await axios.post(`${API_URL}/add_patients`, payload);
     return response.data;

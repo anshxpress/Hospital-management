@@ -20,6 +20,7 @@ export default function AdmissionDetails() {
   const { id } = useParams()
   const [stay, setStay] = useState<Stay>()
   const [error, setError] = useState('')
+  const [retry,setRetry] = useState(0)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
@@ -29,7 +30,7 @@ export default function AdmissionDetails() {
       .then(res => setStay(res.data))
       .catch(() => { if (!controller.signal.aborted) setError('Unable to load this admission.') })
     return () => controller.abort()
-  }, [id])
+  }, [id,retry])
 
   async function discharge() {
     if (!stay || busy || !window.confirm('Discharge ' + stay.patient_name + ' and release bed ' + stay.bed_number + '?')) return
@@ -47,7 +48,7 @@ export default function AdmissionDetails() {
 
   return <div className="content">
     <Link to="/admin/ipd/admissions">Back to admissions</Link>
-    {error && <div role="alert" className="alert alert-danger mt-3">{error}</div>}
+    {error && <div role="alert" className="alert alert-danger mt-3">{error} {!stay && <button className="btn btn-link" onClick={()=>setRetry(n=>n+1)}>Retry</button>}</div>}
     {!stay && !error && <p>Loading admission…</p>}
     {stay && <>
       <h2 className="my-3">{stay.patient_name} · Admission #{stay.admission_id}</h2>

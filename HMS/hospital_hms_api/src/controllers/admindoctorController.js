@@ -1,5 +1,13 @@
 const db = require("../config/db");
 
+function registration(value) {
+    if (typeof value !== 'string') return null;
+    const normalized = value.trim().toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9./ -]{0,99}$/.test(normalized) ||
+        !/\d/.test(normalized) || /^LIC-\d{13}-\d+$/.test(normalized)) return null;
+    return normalized;
+}
+
 // Get all doctors
 const getAllDoctors = async (req, res) => {
     try {
@@ -29,6 +37,7 @@ const getAllDoctors = async (req, res) => {
                 email: doc.email,
                 phone: doc.phone_number,
                 experience: doc.experience_years,
+                licenseNumber: registration(doc.license_number),
                 degree: doc.qualification,
                 certifications: docCerts,
                 awards: docAwards
@@ -90,6 +99,7 @@ const getDoctorById = async (req, res) => {
             email: doc.email,
             phone: doc.phone_number,
             experience: doc.experience_years,
+            licenseNumber: registration(doc.license_number),
             degree: doc.qualification,
             certifications: certs.map(c => c.certificate_name),
             awards: awards.map(a => ({ title: a.award_title, year: a.award_year || 'Unknown' }))
@@ -114,13 +124,12 @@ const getDoctorById = async (req, res) => {
 
 // Create a new doctor
 const createDoctor = async (req, res) => {
+    const licenseNumber = registration(req.body.licenseNumber);
+    if (!licenseNumber) return res.status(400).json({ message: 'Enter the registration number issued to the doctor, including its digits.' });
     const connection = await db.promise().getConnection();
     try {
         await connection.beginTransaction();
         const doctorData = req.body;
-        
-        const licenseNumber = doctorData.licenseNumber ||
-            `LIC-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
 
         let departmentId = null;
         if (doctorData.department) {
@@ -140,7 +149,7 @@ const createDoctor = async (req, res) => {
             email: doctorData.email,
             phone_number: doctorData.phone,
             experience_years: doctorData.experience || 0,
-            qualification: doctorData.degree || 'MD',
+            qualification: doctorData.degree || null,
             profile_image: doctorData.avatar || null,
             department_id: departmentId,
             is_opd_available: doctorData.available === false ? 0 : 1,
@@ -172,10 +181,11 @@ const createDoctor = async (req, res) => {
             success: true,
             status: 201,
             message: "Doctor created successfully",
-            data: { id: `DOC-${String(newDbId).padStart(3, '0')}`, ...doctorData }
+            data: { id: `DOC-${String(newDbId).padStart(3, '0')}`, ...doctorData, licenseNumber }
         });
     } catch (err) {
         await connection.rollback();
+        if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: 'Doctor registration number already in use' });
         console.error("Error creating doctor:", err);
         res.status(500).json({
             success: false,
@@ -198,6 +208,13 @@ const updateDoctor = async (req, res) => {
         const updateData = req.body;
 
         const dbData = {};
+        if (updateData.licenseNumber !== undefined) {
+            dbData.license_number = registration(updateData.licenseNumber);
+            if (!dbData.license_number) {
+                await connection.rollback();
+                return res.status(400).json({ message: 'Enter a valid registration number including its digits.' });
+            }
+        }
         if (updateData.name) dbData.full_name = updateData.name;
         if (updateData.specialization) dbData.specialization = updateData.specialization;
         if (updateData.email) dbData.email = updateData.email;
@@ -249,6 +266,7 @@ const updateDoctor = async (req, res) => {
         });
     } catch (err) {
         await connection.rollback();
+        if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: 'Doctor registration number already in use' });
         console.error("Error updating doctor:", err);
         res.status(500).json({
             success: false,

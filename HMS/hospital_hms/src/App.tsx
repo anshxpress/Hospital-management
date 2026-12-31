@@ -5,6 +5,7 @@
  * Until a user logs in as "doctor", the doctor bundle is never fetched.
  * Bundle isolation is enforced via webpackChunkName in lazyRoutes.ts.
  */
+import Recovery from './pages/auth/Recovery'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore, ROLE_HOME } from './store'
 
@@ -17,7 +18,7 @@ import {
   DoctorLayout,      DoctorDashboard,
   PatientLayout,     PatientDashboard,
   ReceptionistLayout,ReceptionistDashboard, PatientList, AddPatient, AppointmentList, BookAppointment, EditAppointment, CheckIn,
-  PharmacyLayout,    PharmacyDashboard,
+  PharmacyLayout,    PharmacyDashboard, Inventory,
   AccountantLayout,  AccountantDashboard, InvoiceList, InvoiceForm, InvoiceDetails,
   LabLayout,         LabDashboard,
   HRLayout,          HRDashboard,
@@ -70,6 +71,8 @@ export default function App() {
 
           {/* ── Public ──────────────────────────────────────────────── */}
           <Route path="/"      element={<RootRedirect />} />
+          <Route path="/forgot-password" element={<Recovery />} />
+          <Route path="/reset-password" element={<Recovery />} />
           <Route path="/login" element={<LoginPage />} />
 
           {/* ════════════════════════════════════════════════════════════
@@ -214,9 +217,9 @@ export default function App() {
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard"       element={<PharmacyDashboard />} />
               <Route path="prescriptions"   element={<StarterPage />} />
-              <Route path="medicines"       element={<StarterPage />} />
-              <Route path="stock"           element={<StarterPage />} />
-              <Route path="alerts"          element={<StarterPage />} />
+              <Route path="medicines" element={<Inventory key="medicines" />} />
+              <Route path="stock" element={<Inventory key="stock" />} />
+              <Route path="alerts" element={<Inventory key="alerts" />} />
               <Route path="dispense"        element={<StarterPage />} />
               <Route path="sales"           element={<StarterPage />} />
               <Route path="orders"          element={<StarterPage />} />

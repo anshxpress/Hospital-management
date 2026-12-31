@@ -18,7 +18,7 @@ export const useUIStore = create<UIStore>()(
     (set, get) => ({
       sidebarCollapsed: false,
       theme: 'light',
-      notificationCount: 4,
+      notificationCount: 0,
 
       toggleSidebar: () => set(s => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setSidebarCollapsed: (v) => set({ sidebarCollapsed: v }),

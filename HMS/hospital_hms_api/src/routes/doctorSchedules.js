@@ -78,150 +78,69 @@ router.get("/:id", async (req, res) => {
     }
 });
 
-router.use((req, res, next) => {
-    if (!['POST', 'PUT'].includes(req.method)) return next();
-    const { start_time, end_time, slot_duration, break_start, break_end, day_of_week } = req.body;
-    const clock = value => /^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(value);
+const { transaction, handler, RequestError, validId } = require('../utils/transaction');
+const { doctorId } = require('../utils/slots');
+
+function hours(body) {
+    const { start_time, end_time, slot_duration, day_of_week, max_patients } = body;
+    const { break_start, break_end } = body;
+    const clock = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(value);
+    const minutes = value => Number(value.slice(0,2))*60 + Number(value.slice(3,5));
     if (!['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].includes(day_of_week) ||
-        !clock(start_time) || !clock(end_time) || start_time >= end_time ||
-        !Number.isInteger(Number(slot_duration)) || slot_duration < 1 || slot_duration > 1440 ||
+        !clock(start_time) || !clock(end_time) || !validId(slot_duration) ||
+        minutes(end_time)-minutes(start_time) < Number(slot_duration) ||
+        (max_patients != null && (!Number.isInteger(Number(max_patients)) || max_patients < 0 || max_patients > 1440)) ||
         ((break_start || break_end) && (!clock(break_start) || !clock(break_end) ||
-          break_start < start_time || break_start >= break_end || break_end > end_time))) {
-        return res.status(400).json({ message: 'Invalid working hours, break or duration' });
+          minutes(break_start) < minutes(start_time) || minutes(break_start) >= minutes(break_end) ||
+          minutes(break_end) > minutes(end_time)))) {
+        throw new RequestError(400,'Invalid working hours, break or duration');
     }
-    next();
-});
+    const flags = [body.is_opd ?? 1, body.is_ipd ?? 0];
+    if (flags.some(value => ![0,1,'0','1',true,false].includes(value)) || !flags.some(value=>Number(value)===1)) {
+        throw new RequestError(400,'Select outpatient or inpatient hours');
+    }
+    return { day_of_week, start_time, end_time, slot_duration, max_patients:max_patients || null,
+        break_start:break_start || null, break_end:break_end || null,
+        is_opd:Number(body.is_opd ?? 1) === 1 ? 1 : 0, is_ipd:Number(body.is_ipd) === 1 ? 1 : 0 };
+}
 
-// CREATE
-router.post("/", async (req, res) => {
-    try {
-        const {
-            doctor_id,
-            day_of_week,
-            start_time,
-            end_time,
-            slot_duration,
-            break_start,
-            break_end,
-            max_patients,
-            is_opd,
-            is_ipd
-        } = req.body;
-
-        // basic validation
-        if (!doctor_id || !day_of_week || !start_time || !end_time || !slot_duration) {
-            return res.status(400).json({
-                success: false,
-                message: "Required fields missing"
-            });
+const change = handler(async (req,res) => {
+    const create = req.method === 'POST';
+    const remove = req.method === 'DELETE';
+    const id = req.params.id || 0;
+    if (!create && !validId(id)) throw new RequestError(400,'Invalid schedule');
+    const values = remove ? null : hours(req.body);
+    const saved = await transaction(async conn => {
+        // All changes for a doctor serialize with booking and other schedule writes.
+        let doctor;
+        if (create) doctor = doctorId(req.body.doctor_id);
+        else {
+            const [[row]] = await conn.query('SELECT doctor_id FROM doctor_schedules WHERE schedule_id=? AND isactive=1 FOR UPDATE',[id]);
+            if (!row) throw new RequestError(404,'Schedule not found');
+            doctor = row.doctor_id;
         }
-
-        const [result] = await db.promise().query(
-            `INSERT INTO doctor_schedules 
-            (doctor_id, day_of_week, start_time, end_time, slot_duration, break_start, break_end, max_patients, is_opd, is_ipd, isactive)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-            [
-                doctor_id,
-                day_of_week,
-                start_time,
-                end_time,
-                slot_duration,
-                break_start,
-                break_end,
-                max_patients,
-                is_opd,
-                is_ipd
-            ]
-        );
-
-        res.status(201).json({
-            success: true,
-            message: "Schedule created",
-            id: result.insertId
-        });
-
-    } catch (err) {
-        res.status(500).json({ success: false, message: err.message });
-    }
-});
-
-// UPDATE
-router.put("/:id", async (req, res) => {
-    try {
-        const { id } = req.params;
-
-        const {
-            day_of_week,
-            start_time,
-            end_time,
-            slot_duration,
-            break_start,
-            break_end,
-            max_patients,
-            is_opd,
-            is_ipd
-        } = req.body;
-
-        const [result] = await db.promise().query(
-            `UPDATE doctor_schedules 
-            SET day_of_week=?, start_time=?, end_time=?, slot_duration=?, break_start=?, break_end=?, max_patients=?, is_opd=?, is_ipd=? 
-            WHERE schedule_id=?`,
-            [
-                day_of_week,
-                start_time,
-                end_time,
-                slot_duration,
-                break_start,
-                break_end,
-                max_patients,
-                is_opd,
-                is_ipd,
-                id
-            ]
-        );
-
-        if (result.affectedRows === 0) {
-            return res.status(404).json({
-                success: false,
-                message: "Schedule not found"
-            });
+        const [[exists]] = await conn.query('SELECT doctor_id FROM doctors WHERE doctor_id=? AND is_deleted=0 FOR UPDATE',[doctor]);
+        if (!exists) throw new RequestError(404,'Doctor not found');
+        if (remove) {
+            await conn.query('UPDATE doctor_schedules SET isactive=0 WHERE schedule_id=?',[id]);
+            return id;
         }
-
-        res.status(200).json({
-            success: true,
-            message: "Schedule updated"
-        });
-
-    } catch (err) {
-        res.status(500).json({ success: false, message: err.message });
-    }
-});
-
-// DELETE (SOFT DELETE)
-router.delete("/:id", async (req, res) => {
-    try {
-        const { id } = req.params;
-
-        const [result] = await db.promise().query(
-            "UPDATE doctor_schedules SET isactive = 0 WHERE schedule_id=?",
-            [id]
-        );
-
-        if (result.affectedRows === 0) {
-            return res.status(404).json({
-                success: false,
-                message: "Schedule not found"
-            });
+        const [overlap] = await conn.query(
+            `SELECT schedule_id FROM doctor_schedules WHERE doctor_id=? AND isactive=1 AND schedule_id<>?
+             AND day_of_week=? AND start_time<? AND end_time>? LIMIT 1`,
+            [doctor,id,values.day_of_week,values.end_time,values.start_time]);
+        if (overlap.length) throw new RequestError(409,'These hours overlap an existing schedule for this doctor.');
+        if (create) {
+            const [result] = await conn.query('INSERT INTO doctor_schedules SET ?', [{...values,doctor_id:doctor,isactive:1}]);
+            return result.insertId;
         }
-
-        res.status(200).json({
-            success: true,
-            message: "Schedule deleted"
-        });
-
-    } catch (err) {
-        res.status(500).json({ success: false, message: err.message });
-    }
+        await conn.query('UPDATE doctor_schedules SET ? WHERE schedule_id=?',[values,id]);
+        return id;
+    });
+    res.status(create ? 201 : 200).json({success:true,id:saved,data:{id:saved}});
 });
+router.post('/',change);
+router.put('/:id',change);
+router.delete('/:id',change);
 
 module.exports = router;

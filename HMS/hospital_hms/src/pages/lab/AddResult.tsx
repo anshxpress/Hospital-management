@@ -41,8 +41,7 @@ export default function AddResult() {
     performedby: Yup.string()
       .required("Technician name required"),
 
-    reportlink: Yup.string().matches(/^https?:\/\//i, "Enter a report URL")
-      .required("Report link required"),
+    reportlink: Yup.string().matches(/^https?:\/\//i, {message:'Enter a report URL',excludeEmptyString:true}),
 
     reportdate: Yup.date()
       .required("Report date required"),
@@ -102,6 +101,7 @@ export default function AddResult() {
                 testid: selectedTest.testid,
                 performedby: "",
                 reportlink: "",
+                report: null as File | null,
                 reportdate: "",
                 teststatus: "Completed"
               }}
@@ -112,11 +112,16 @@ export default function AddResult() {
 
                 try {
 
-                  await axios.put(`/labtest/updatelabtest`, {
-
-                    ...values, testid: selectedTest.testid
-
-                  });
+                  if (values.report) {
+                    const upload = new FormData()
+                    upload.set('testid', String(values.testid))
+                    upload.set('performedby', values.performedby)
+                    upload.set('reportdate', values.reportdate)
+                    upload.set('report', values.report)
+                    await axios.put('/api/lab/updatelabtest', upload)
+                  } else {
+                    await axios.put('/api/lab/updatelabtest', values)
+                  }
 
                   alert("Result added successfully");
 
@@ -125,7 +130,7 @@ export default function AddResult() {
                 } catch (err) {
 
                   console.error(err);
-                  alert("Error saving result");
+                  alert((err as any).response?.data?.message || 'Error saving result');
 
                 }
 
@@ -133,7 +138,7 @@ export default function AddResult() {
 
             >
 
-              {() => (
+              {({values,setFieldValue,isSubmitting}) => (
 
                 <Form>
 
@@ -204,10 +209,23 @@ export default function AddResult() {
 
                   <div className="mb-3">
 
-                    <label>Report Link</label>
+                    <label className="d-block mb-3">Report PDF (up to 5 MB)
+                      <input type="file" className="form-control" name="report" accept="application/pdf"
+                        onChange={e => {
+                          const file = e.currentTarget.files?.[0] || null
+                          if (file && file.size > 5*1024*1024) {
+                            e.currentTarget.value = ''
+                            setFieldValue('report', null)
+                            return alert('Choose a PDF up to 5 MB')
+                          }
+                          if (file) setFieldValue('reportlink', '')
+                          setFieldValue('report', file)
+                        }} />
+                    </label>
+                    <label>Or enter a report URL</label>
 
                     <Field
-                      name="reportlink"
+                      name="reportlink" disabled={!!values.report} required={!values.report}
                       className="form-control"
                     />
 
@@ -219,7 +237,7 @@ export default function AddResult() {
 
                   </div>
 
-                  <button className="btn btn-success me-2">
+                  <button disabled={isSubmitting} className="btn btn-success me-2">
                     Save Result
                   </button>
 

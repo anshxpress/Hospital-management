@@ -34,7 +34,7 @@ export default function InvoiceList() {
         await billingService.deleteInvoice(id);
         fetchInvoices();
       } catch (e) {
-        console.error(e);
+        alert((e as any).response?.data?.message || 'Cannot delete invoice');
       }
     }
   };
@@ -82,12 +82,16 @@ export default function InvoiceList() {
                       <td>{inv.doctor_name || '--'}</td>
                       <td>{new Date(inv.bill_date).toLocaleDateString()}</td>
                       <td className="fw-semibold">Rs. {Number(inv.net_amount).toFixed(2)}</td>
-                      <td><SBadge s={inv.payment_status} /></td>
+                      <td><SBadge s={inv.payment_status} />
+                        <div>{inv.needs_review ? 'Review required' : Number(inv.refund_due) > 0
+                          ? 'Refund Rs. ' + inv.refund_due : 'Due Rs. ' + inv.balance_due}</div>
+                      </td>
                       <td>
                         <div className="d-flex gap-1">
                           <Link to={`/accountant/invoices/${inv.id}`} className="btn btn-sm btn-soft-primary"><i className="ti ti-eye"></i></Link>
-                          <Link to={`/accountant/invoices/edit/${inv.id}`} className="btn btn-sm btn-soft-warning"><i className="ti ti-edit"></i></Link>
-                          <button onClick={() => handleDelete(inv.id)} className="btn btn-sm btn-soft-danger"><i className="ti ti-trash"></i></button>
+                          {!inv.needs_review && <Link to={`/accountant/invoices/edit/${inv.id}`} className="btn btn-sm btn-soft-warning"><i className="ti ti-edit"></i></Link>}
+                          {!inv.needs_review && !Number(inv.deposit_amount) && !Number(inv.payments) && inv.payment_status !== 'Paid' &&
+                          <button onClick={() => handleDelete(inv.id)} className="btn btn-sm btn-soft-danger"><i className="ti ti-trash"></i></button>}
                         </div>
                       </td>
                     </tr>

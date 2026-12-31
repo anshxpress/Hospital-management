@@ -19,13 +19,22 @@ function input(body) {
       (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email))) {
     throw new RequestError(400, 'Invalid patient name, mobile or email');
   }
+  if (values.full_name) {
+    if (typeof values.full_name !== 'string' || values.full_name.length > 150) throw new RequestError(400, 'Invalid patient name');
+    values.full_name = values.full_name.replace(/\s+/g, ' ');
+  }
+  if (values.mobile) {
+    const mobile = String(values.mobile).replace(/[\s().-]/g, '');
+    if (!/^\+?\d{1,29}$/.test(mobile)) throw new RequestError(400, 'Invalid mobile number');
+    values.mobile = mobile;
+  }
   if (values.age != null && (!Number.isInteger(Number(values.age)) || Number(values.age) < 0 || Number(values.age) > 150)) {
     throw new RequestError(400, 'Invalid age');
   }
   if (values.city_id != null && !validId(values.city_id)) throw new RequestError(400, 'Invalid city ID');
-  if (values.date_of_birth) {
+  if (values.date_of_birth != null) {
     const dob = values.date_of_birth;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || !Number.isFinite(Date.parse(dob)) ||
+    if (typeof dob !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dob) || !Number.isFinite(Date.parse(dob)) ||
         new Date(dob).toISOString().slice(0,10) !== dob || Date.parse(dob) > Date.now()) {
       throw new RequestError(400, 'Invalid date of birth');
     }
@@ -59,7 +68,7 @@ async function list(req, res, single) {
   const access = scope(req.user);
   if (single && !validId(req.params.id)) throw new RequestError(400, 'Invalid patient ID');
   const columns = single && !['ACCOUNTANT', 'INSURANCE'].includes(req.user.user_type)
-    ? ['patient_id', ...fields, 'created_at', 'isactive'] :
+    ? ['patient_id', ...fields.map(key => key === 'date_of_birth' ? "DATE_FORMAT(date_of_birth,'%Y-%m-%d') AS date_of_birth" : key), 'created_at', 'isactive'] :
     ['patient_id', 'full_name', 'mobile', 'email', 'city_id', 'created_at', 'isactive'];
   const [rows] = await db.promise().query(
     'SELECT ' + columns.join(', ') + ' FROM patients p WHERE p.isactive=1' + access.sql +
@@ -72,14 +81,34 @@ async function list(req, res, single) {
 exports.getAllPatients = handler((req, res) => list(req, res, false));
 exports.getPatientById = handler((req, res) => list(req, res, true));
 
+// Serialize identity changes, including two inserts when no matching row exists yet.
+// Inactive records are ignored. Missing DOB cannot rule out a match.
+async function checkIdentity(conn, values, id = 0) {
+  const [guard] = await conn.query('SELECT id FROM patient_registration_guard WHERE id=1 FOR UPDATE');
+  if (!guard.length) throw new RequestError(503, 'Patient registration migration required');
+  let identity = values;
+  if (id) {
+    const [rows] = await conn.query(
+      "SELECT full_name, mobile, DATE_FORMAT(date_of_birth,'%Y-%m-%d') AS date_of_birth FROM patients WHERE patient_id=? AND isactive=1 FOR UPDATE", [id]);
+    if (!rows.length) throw new RequestError(404, 'Active patient not found');
+    if (!['full_name','mobile','date_of_birth'].some(k => k in values && values[k] !== rows[0][k])) return;
+    identity = { ...rows[0], ...values };
+  }
+  const dob = identity.date_of_birth ?? null;
+  const [existing] = await conn.query(
+    `SELECT patient_id FROM patients WHERE isactive=1 AND patient_id<>?
+      AND REGEXP_REPLACE(mobile,'[^0-9]','')=?
+      AND LOWER(REGEXP_REPLACE(TRIM(full_name),'[[:space:]]+',' '))=LOWER(?)
+      AND (date_of_birth IS NULL OR ? IS NULL OR date_of_birth=?) LIMIT 1`,
+    [id, String(identity.mobile).replace(/\D/g,''), identity.full_name.trim().replace(/\s+/g,' '), dob, dob]);
+  if (existing.length) throw new RequestError(409, 'Possible duplicate patient. Review the existing name, mobile and date of birth before saving.');
+}
+
 exports.createPatient = handler(async (req, res) => {
   const values = input(req.body);
   if (!values.full_name || !values.mobile) throw new RequestError(400, 'Name and mobile are required');
   const id = await transaction(async conn => {
-    const [existing] = await conn.query(
-      'SELECT patient_id FROM patients WHERE full_name=? AND mobile=? AND date_of_birth <=> ? AND isactive=1 FOR UPDATE',
-      [values.full_name, values.mobile, values.date_of_birth || null]);
-    if (existing.length) throw new RequestError(409, 'Patient already registered with these details');
+    await checkIdentity(conn, values);
     const [result] = await conn.query('INSERT INTO patients SET ?', [{ ...values, isactive: 1, created_by: req.user.user_id }]);
     return result.insertId;
   });
@@ -89,8 +118,11 @@ exports.createPatient = handler(async (req, res) => {
 exports.updatePatient = handler(async (req, res) => {
   const values = input(req.body);
   if (!validId(req.params.id) || !Object.keys(values).length) throw new RequestError(400, 'Invalid patient update');
-  const [result] = await db.promise().query('UPDATE patients SET ? WHERE patient_id=? AND isactive=1', [values, req.params.id]);
-  if (!result.affectedRows) throw new RequestError(404, 'Active patient not found');
+  const result = await transaction(async conn => {
+    await checkIdentity(conn, values, req.params.id);
+    const [updated] = await conn.query('UPDATE patients SET ? WHERE patient_id=? AND isactive=1', [values, req.params.id]);
+    return updated;
+  });
   send(req, res, { affectedRows: result.affectedRows });
 });
 

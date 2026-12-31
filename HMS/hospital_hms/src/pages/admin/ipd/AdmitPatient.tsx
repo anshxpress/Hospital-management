@@ -27,74 +27,47 @@ export default function AdmitPatient() {
     initial_deposit: ""
   })
 
+  const [retry, setRetry] = useState(0)
+  const [initialError, setInitialError] = useState(false)
+  const [locationError, setLocationError] = useState(false)
+
   useEffect(() => {
-    fetchInitialData()
-  }, [])
+    const controller = new AbortController()
+    const config = { signal:controller.signal }
+    setInitialError(false)
+    Promise.all([axios.get('/api/patients',config), axios.get('/api/ipd/wards',config), axios.get('/api/ipd/ipd-doctors',config)])
+      .then(([people, units, clinicians]) => {
+        if (controller.signal.aborted) return
+        const lists = [people,units,clinicians].map(({data})=>Array.isArray(data) ? data : data.data)
+        if (!lists.every(Array.isArray)) throw new Error('Missing admission data')
+        setPatients(lists[0])
+        setWards(lists[1])
+        setDoctors(lists[2])
+      }).catch(()=>{ if (!controller.signal.aborted) setInitialError(true) })
+    return () => controller.abort()
+  }, [retry])
 
-const fetchInitialData = async () => {
-  try {
-    const patientRes = await axios.get('/api/patients')
-    setPatients(patientRes.data.data)
-    const wardsRes = await axios.get(`/api/ipd/wards`)
-    const wardsData = Array.isArray(wardsRes.data)
-      ? wardsRes.data
-      : wardsRes.data.data
+  useEffect(() => {
+    const controller = new AbortController()
+    setLocationError(false)
+    if (!form.ward_id) return
+    const path = form.room_id ? '/api/ipd/available-beds/'+form.room_id : '/api/ipd/rooms/'+form.ward_id
+    axios.get(path,{signal:controller.signal}).then(({data})=>{
+      const rows = Array.isArray(data) ? data : data.data
+      if (!Array.isArray(rows)) throw new Error('Missing locations')
+      if (!controller.signal.aborted) (form.room_id ? setBeds : setRooms)(rows)
+    }).catch(()=>{ if (!controller.signal.aborted) setLocationError(true) })
+    return () => controller.abort()
+  }, [form.ward_id,form.room_id,retry])
 
-    setWards(wardsData || [])
-
-    const doctorsRes = await axios.get(`/api/ipd/ipd-doctors`)
-    const doctorsData = Array.isArray(doctorsRes.data)
-      ? doctorsRes.data
-      : doctorsRes.data.data
-
-    setDoctors(doctorsData || [])
-  } catch (err) {
-    console.error(err)
-  }
-}
-
-  const handleWardChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-        const ward_id = e.target.value
-
-        setForm(prev => ({
-            ...prev,
-            ward_id,
-            room_id: "",
-            bed_id: ""
-        }))
-
-        setRooms([])
-        setBeds([])
-        if (!ward_id) return
-
-        try {
-            const res = await axios.get(`/api/ipd/rooms/${ward_id}`)
-
-            const roomsData = Array.isArray(res.data)
-            ? res.data
-            : res.data.data
-
-            setRooms(roomsData || [])
-        } catch (err) {
-            console.error(err)
-        }
-    }
-
-  const handleRoomChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const room_id = e.target.value
-
-    setForm(prev => ({ ...prev, room_id, bed_id: "" }))
-
+  const handleWardChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setForm({...form,ward_id:e.target.value,room_id:'',bed_id:''})
+    setRooms([])
     setBeds([])
-    if (!room_id) return
-
-    const res = await axios.get(`/api/ipd/available-beds/${room_id}`)
-
-    const bedsData = Array.isArray(res.data)
-    ? res.data
-    : res.data.data
-
-    setBeds(bedsData || [])
+  }
+  const handleRoomChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setForm({...form,room_id:e.target.value,bed_id:''})
+    setBeds([])
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -151,6 +124,10 @@ const fetchInitialData = async () => {
 
             <div className="card-body">
 
+              {(initialError || locationError) && <div role="alert" className="alert alert-danger">
+                {initialError ? 'Unable to load patients, wards or doctors.' : 'Unable to load rooms or beds.'}
+                <button className="btn btn-link" onClick={() => setRetry(n=>n+1)}>Retry</button>
+              </div>}
               <form onSubmit={handleSubmit}>
 
                 <div className="row">
@@ -201,7 +178,7 @@ const fetchInitialData = async () => {
                     <label className="form-label">Initial Deposit</label>
                     <input
                       type="number"
-                      name="initial_deposit"
+                      name="initial_deposit" min="0" step="0.01" max="99999999.99"
                       className="form-control"
                       onChange={handleChange}
                     />

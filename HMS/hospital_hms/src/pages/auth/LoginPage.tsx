@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuthStore, ROLE_HOME } from '../../store'
 export default function LoginPage() {
   const { login, isLoading, error, isAuthenticated, user, clearError } = useAuthStore()
@@ -89,6 +89,7 @@ export default function LoginPage() {
                 }
               </button>
             </form>
+            <Link to="/forgot-password" className="d-block text-center mt-3">Forgot password?</Link>
 
           </div>
         </div>

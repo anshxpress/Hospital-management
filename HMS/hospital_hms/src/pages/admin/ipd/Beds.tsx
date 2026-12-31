@@ -13,6 +13,7 @@ export default function Beds() {
   const selected = editing === 'new' ? null : editing
 
   async function load() {
+    setError('')
     try {
       const [list, locations] = await Promise.all([api.get('/api/ipd/beds'), api.get('/api/ipd/rooms')])
       setBeds(list.data)
@@ -48,7 +49,7 @@ export default function Beds() {
       <h2>Hospital beds</h2>
       <button className="btn btn-primary" disabled={busy} onClick={() => setEditing('new')}>Add bed</button>
     </div>
-    {error && <div className="alert alert-danger" role="alert">{error}</div>}
+    {error && <div className="alert alert-danger" role="alert">{error} <button className="btn btn-link" onClick={load}>Reload beds</button></div>}
     {editing && <form key={selected?.bed_id || 'new'} className="card card-body" onSubmit={save}>
       <h5>{selected ? 'Edit bed' : 'New bed'}</h5>
       <div className="row g-3 my-2">

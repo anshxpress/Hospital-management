@@ -15,6 +15,7 @@ export default function AdminIPDDischarges() {
 
 
   const [discharges, setDischarges] = useState<Discharge[]>([])
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -22,11 +23,14 @@ export default function AdminIPDDischarges() {
   }, [])
 
   const fetchDischarges = async () => {
+    setLoading(true)
+    setFailed(false)
     try {
       const res = await axios.get(`/api/ipd/discharges`)
-      setDischarges(res.data || [])
+      if (!Array.isArray(res.data)) throw new Error("Unexpected discharge response")
+      setDischarges(res.data)
     } catch (err) {
-      setDischarges([])
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -64,7 +68,8 @@ export default function AdminIPDDischarges() {
               </tr>
             )}
 
-            {!loading && discharges.length === 0 && (
+            {failed && <tr><td colSpan={7} role="alert">Unable to load discharges. <button className="btn btn-link" onClick={fetchDischarges}>Retry</button></td></tr>}
+            {!failed && !loading && discharges.length === 0 && (
               <tr>
                 <td colSpan={7} className="text-center">
                   No discharge records found

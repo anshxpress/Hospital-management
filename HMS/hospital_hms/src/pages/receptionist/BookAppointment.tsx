@@ -65,7 +65,7 @@ export default function BookAppointment() {
       return
     }
     setSlotMessage('Loading times…')
-    appointmentService.getSlots(formData.doctor_id, formData.date, id)
+    appointmentService.getSlots(formData.doctor_id, formData.date, id, formData.patient_id)
       .then(times => {
         if (stale) return
         setSlots(times)
@@ -73,7 +73,7 @@ export default function BookAppointment() {
       })
       .catch(() => { if (!stale) setSlotMessage('Unable to load slots') })
     return () => { stale = true }
-  }, [formData.doctor_id, formData.date, id])
+  }, [formData.doctor_id, formData.date, id, formData.patient_id])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -135,7 +135,7 @@ export default function BookAppointment() {
                       className="form-select border-2" 
                       required
                       value={formData.patient_id}
-                      onChange={(e) => setFormData({...formData, patient_id: e.target.value})}
+                      onChange={(e) => setFormData({...formData, patient_id: e.target.value, time: ''})}
                     >
                       <option value="">-- Choose Patient --</option>
                       {patients.map(p => (

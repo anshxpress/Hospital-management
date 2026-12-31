@@ -106,16 +106,32 @@ router.put('/update-users/:user_id', handler(async (req, res) => {
         fields.password_hash = await bcrypt.hash(password + process.env.SECRET_KEY, Number(process.env.SECRET_SALT) || 10);
     }
     await transaction(async conn => {
-        const [[user]] = await conn.query('SELECT user_type FROM users WHERE user_id=? AND isactive<>0 FOR UPDATE', [user_id]);
+        const [[user]] = await conn.query('SELECT user_type,email FROM users WHERE user_id=? AND isactive<>0 FOR UPDATE', [user_id]);
         if (!user) throw new RequestError(404, 'User not found');
+        if (email !== user.email) fields.email_verified = 0;
         await conn.query('UPDATE users SET ? WHERE user_id=?', [fields, user_id]);
         const changedRole = user_type && user_type !== user.user_type;
         if (changedRole) await conn.query('DELETE FROM patient_access WHERE user_id=?', [user_id]);
-        if (changedRole || password || isactive === 2) {
+        if (changedRole || password || isactive === 2 || email !== user.email) {
+            await conn.query('DELETE FROM password_resets WHERE user_id=?',[user_id]);
             await conn.query('UPDATE refresh_tokens SET is_revoked=1 WHERE user_id=?', [user_id]);
         }
     });
     res.json({ success: true, status: 200, message: 'User updated successfully' });
+}));
+
+router.put('/:id/recovery-email', handler(async (req,res) => {
+    const { email, verified } = req.body;
+    if (!validId(req.params.id) || typeof email !== 'string' || !email || typeof verified !== 'boolean') {
+        throw new RequestError(400,'Confirm the account and address');
+    }
+    await transaction(async conn => {
+        const [updated] = await conn.query('UPDATE users SET email_verified=? WHERE user_id=? AND email=? AND isactive=1',
+            [Number(verified),req.params.id,email]);
+        if (!updated.affectedRows) throw new RequestError(409,'Account changed. Refresh users.');
+        await conn.query('DELETE FROM password_resets WHERE user_id=?',[req.params.id]);
+    });
+    res.json({success:true});
 }));
 
 // This router is restricted to administrators at its mount point.
@@ -278,6 +294,7 @@ router.get("/allusers", async (req, res) => {
         user_id,
         full_name,
         email,
+        email_verified,
         mobile,
         user_type,
         isactive
@@ -373,6 +390,7 @@ const changeAccountStatus = handler(async (req, res) => {
     await transaction(async conn => {
         const [result] = await conn.query('UPDATE users SET isactive=? WHERE user_id=? AND isactive<>0', [status,id]);
         if (!result.affectedRows) throw new RequestError(404, 'User not found');
+        if (status !== 1) await conn.query('DELETE FROM password_resets WHERE user_id=?',[id]);
         if (status !== 1) await conn.query('UPDATE refresh_tokens SET is_revoked=1 WHERE user_id=?', [id]);
         if (deleted) await conn.query('DELETE FROM patient_access WHERE user_id=?', [id]);
     });

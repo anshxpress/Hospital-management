@@ -3,7 +3,7 @@ const { transaction, handler, RequestError, validId, money } = require('../utils
 
 exports.admitPatient = handler(async (req, res) => {
   const { patient_id, doctor_id, room_id, bed_id, admission_type, reason, attendant_name, attendant_phone } = req.body;
-  const deposit = req.body.initial_deposit || 0;
+  const deposit = req.body.initial_deposit === '' ? 0 : req.body.initial_deposit ?? 0;
   if (![patient_id, doctor_id, room_id, bed_id].every(validId) ||
       !['SCHEDULED', 'EMERGENCY'].includes(admission_type) || !money(deposit)) {
     throw new RequestError(400, 'Invalid admission details');
@@ -21,11 +21,14 @@ exports.admitPatient = handler(async (req, res) => {
     const [bed] = await conn.query(
       "UPDATE beds SET status = 'OCCUPIED' WHERE bed_id = ? AND room_id = ? AND status = 'AVAILABLE'", [bed_id, room_id]);
     if (!bed.affectedRows) throw new RequestError(409, 'Bed unavailable in selected room');
+    const [[rate]] = await conn.query(
+      'SELECT COALESCE(b.daily_charge,r.daily_charge) AS price FROM beds b JOIN rooms r ON r.room_id=b.room_id WHERE b.bed_id=? FOR UPDATE', [bed_id]);
+    if (!rate || !money(rate.price)) throw new RequestError(409, 'Set a bed or room rate before admission');
     const [result] = await conn.query(
       `INSERT INTO admissions (patient_id, doctor_id, admission_date, admission_type, reason,
-        room_id, bed_id, attendant_name, attendant_phone, initial_deposit, status)
-       VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, 'ADMITTED')`,
-      [patient_id, doctor_id, admission_type, reason, room_id, bed_id, attendant_name, attendant_phone, deposit]);
+        room_id, bed_id, attendant_name, attendant_phone, initial_deposit, bed_daily_rate, status)
+       VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?, 'ADMITTED')`,
+      [patient_id, doctor_id, admission_type, reason, room_id, bed_id, attendant_name, attendant_phone, deposit, rate.price]);
     return result.insertId;
   });
   res.status(201).json({ message: 'Patient admitted successfully', admission_id });

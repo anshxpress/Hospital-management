@@ -2,7 +2,7 @@ import RoleLayout from './RoleLayout'
 const sections = [
   { title: 'Main Menu', items: [
     { label: 'Dashboard', path: '/doctor/dashboard', icon: 'ti-layout-dashboard' },
-    { label: 'Appointments', path: '/doctor/appointments', icon: 'ti-calendar-check', badge: 5 },
+    { label: 'Appointments', path: '/doctor/appointments', icon: 'ti-calendar-check' },
     { label: 'My Patients', path: '/doctor/patients', icon: 'ti-user-heart' },
     { label: 'Prescriptions', path: '/doctor/prescriptions', icon: 'ti-pill' },
     { label: 'Schedule', path: '/doctor/schedule', icon: 'ti-clock' },

@@ -8,6 +8,7 @@ export default function AddPatient() {
     name: '',
     email: '',
     phone: '',
+    date_of_birth: '',
   })
   const [loading, setLoading] = useState(false)
 
@@ -17,9 +18,8 @@ export default function AddPatient() {
     try {
       await patientService.createPatient(formData)
       navigate('/receptionist/patients')
-    } catch (err) {
-      console.error('Error creating patient:', err)
-      alert('Failed to register patient')
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to register patient')
     } finally {
       setLoading(false)
     }
@@ -80,6 +80,10 @@ export default function AddPatient() {
                       onChange={(e) => setFormData({...formData, phone: e.target.value})}
                     />
                   </div>
+                  <label className="col-md-6 form-label fw-bold">Date of birth
+                    <input type="date" className="form-control" value={formData.date_of_birth}
+                      onChange={e => setFormData({...formData, date_of_birth:e.target.value})} />
+                  </label>
                   <div className="col-12 mt-4 text-end">
                     <button type="button" className="btn btn-white me-2" onClick={() => navigate(-1)}>Cancel</button>
                     <button type="submit" className="btn btn-primary px-4" disabled={loading}>

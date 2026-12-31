@@ -25,8 +25,10 @@ const getAppointmentById = handler(async (req, res) => {
 });
 
 const getSlots = handler(async (req, res) => {
-  const { date, doctor_id, exclude } = req.query;
-  const data = await available(db.promise(), doctorId(doctor_id), date, validId(exclude) ? exclude : 0);
+  const { date, doctor_id, exclude, patient_id } = req.query;
+  if (patient_id && !validId(patient_id)) throw new RequestError(400, 'Invalid patient');
+  const times = await available(db.promise(), doctorId(doctor_id), date, validId(exclude) ? exclude : 0, patient_id || null);
+  const data = [...times.keys()].sort();
   res.json({ success: true, data });
 });
 
@@ -35,17 +37,18 @@ function saveAppointment(edit) {
     const { id } = req.params;
     const { patient_id, doctor_id, date, time, notes, type = 'General' } = req.body;
     const doctor = doctorId(doctor_id);
-    if (!validId(patient_id) || (edit && !validId(id)) || !/^\d\d:\d\d(:00)?$/.test(time) ||
+    if (!validId(patient_id) || (edit && !validId(id)) || typeof time !== 'string' || !/^\d\d:\d\d(:00)?$/.test(time) ||
       !['General','Follow-up','Consultation','Emergency','Routine'].includes(type)) {
       throw new RequestError(400, 'Invalid appointment details');
     }
     const key = await transaction(async conn => {
-      // Lock the doctor before checking the slot. Concurrent bookings recheck after commit.
-      const times = await available(conn, doctor, date, edit ? id : 0, true);
-      if (!times.includes(time.slice(0,5))) throw new RequestError(409, 'Slot unavailable. Choose another time.');
+      // Acquire both locks before the first snapshot read, even for different doctors.
       const [patients] = await conn.query('SELECT patient_id FROM patients WHERE patient_id=? AND isactive=1 FOR UPDATE', [patient_id]);
       if (!patients.length) throw new RequestError(404, 'Active patient not found');
-      const values = { patient_id, doctor_id: doctor, appointment_date: date, appointment_time: time, appointment_type: type, reason: notes || null };
+      const times = await available(conn, doctor, date, edit ? id : 0, patient_id, true);
+      const duration = times.get(time.slice(0,5));
+      if (!duration) throw new RequestError(409, 'Doctor or patient is unavailable. Choose another time.');
+      const values = { slot_minutes:duration, patient_id, doctor_id: doctor, appointment_date: date, appointment_time: time, appointment_type: type, reason: notes || null };
       if (edit) {
         const [result] = await conn.query("UPDATE appointments SET ? WHERE appointment_id=? AND status IN ('Scheduled','Confirmed')", [values, id]);
         if (!result.affectedRows) throw new RequestError(409, 'Appointment cannot be rescheduled');

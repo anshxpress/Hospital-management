@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ReportLink from './ReportLink'
 import axios from '@/utils/axiosInstance'
 import { useParams, Link } from "react-router-dom";
 
@@ -97,18 +98,7 @@ export default function PatientTestHistory() {
 
                     <td>
 
-                      {t.reportlink ? (
-
-                        <a
-                          href={t.reportlink}
-                          target="_blank"
-                          className="btn btn-sm btn-primary"
-                        >
-                          View
-                        </a>
-
-                      ) : "-"}
-
+                      <ReportLink url={t.reportlink} id={t.testid} />
                     </td>
 
                   </tr>

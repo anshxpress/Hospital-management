@@ -9,7 +9,8 @@ export default function InvoiceForm() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
 
-  const [sources, setSources] = useState<{ key:string, kind:string, id:number, doctor:number, items:any[] }[]>([]);
+  const [sources, setSources] = useState<{ key:string, kind:string, id:number, doctor:number, deposit_amount:string, review?:boolean, items:any[] }[]>([]);
+  const [sourceError, setSourceError] = useState(false);
   const [patients, setPatients] = useState<any[]>([]);
   const [doctors, setDoctors] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -78,18 +79,19 @@ export default function InvoiceForm() {
 
   useEffect(() => {
     setSources([]);
+    setSourceError(false);
     if (isEdit || !formData.patient_id) return;
     const controller = new AbortController();
     axiosInstance.get('/api/billing/sources/' + formData.patient_id, { signal: controller.signal })
       .then(res => setSources(res.data.data))
-      .catch(() => { if (!controller.signal.aborted) setSources([]); });
+      .catch(() => { if (!controller.signal.aborted) setSourceError(true); });
     return () => controller.abort();
   }, [isEdit, formData.patient_id]);
 
   function chooseSource(key: string) {
     const source = sources.find(row => row.key === key);
     if (!confirm('Replace current line items with the selected billing source?')) return;
-    setFormData({ ...formData, sourceKey: key, doctor_id: source ? 'DOC-' + String(source.doctor).padStart(3, '0') : '',
+    setFormData({ ...formData, sourceKey: key, deposit_amount:source?.deposit_amount || 0, doctor_id: source ? 'DOC-' + String(source.doctor).padStart(3, '0') : '',
       admission_id: source?.kind === 'admission' ? source.id : null,
       appointment_id: source?.kind === 'appointment' ? source.id : null });
     setItems(source?.items || [{ description: '', quantity: 1, unit_price: 0, amount: 0 }]);
@@ -120,6 +122,7 @@ export default function InvoiceForm() {
           due_date: d.due_date ? new Date(d.due_date).toISOString().split('T')[0] : '',
           discount: d.discount,
           tax_amount: d.tax_amount,
+          deposit_amount: d.deposit_amount,
           payment_status: d.payment_status,
           payment_method: d.payment_method || '',
           notes: d.notes || '',
@@ -145,7 +148,7 @@ export default function InvoiceForm() {
     const newItems = [...items];
     newItems[index] = { ...newItems[index], [field]: value };
     if (field === 'quantity' || field === 'unit_price') {
-      newItems[index].amount = newItems[index].quantity * newItems[index].unit_price;
+      newItems[index].amount = newItems[index].quantity * Math.round(newItems[index].unit_price * 100) / 100;
     }
     setItems(newItems);
   };
@@ -153,24 +156,30 @@ export default function InvoiceForm() {
   const addItem = () => setItems([...items, { description: '', quantity: 1, unit_price: 0, amount: 0 }]);
   const removeItem = (idx: number) => setItems(items.filter((_, i) => i !== idx));
 
-  const totalAmount = items.reduce((sum, item) => sum + Number(item.amount), 0);
-  const calculatedDiscount = (totalAmount * discountPercent) / 100;
-  const calculatedTax = (totalAmount * taxPercent) / 100;
-  const netAmount = totalAmount - calculatedDiscount + calculatedTax;
+  const locked = isEdit || !!formData.sourceKey;
+  const totalCents = items.reduce((sum, item) => sum + Math.round(Number(item.unit_price) * 100) * Number(item.quantity), 0);
+  const totalAmount = totalCents / 100;
+  const percentAmount = (pct:number) => Math.round(totalCents * Math.round(pct*100) / 10000) / 100;
+  const calculatedDiscount = isEdit ? Number(formData.discount) : percentAmount(discountPercent);
+  const calculatedTax = isEdit ? Number(formData.tax_amount) : percentAmount(taxPercent);
+  const netAmount = (totalCents - Math.round(calculatedDiscount*100) + Math.round(calculatedTax*100)) / 100;
+  const deposit = Number(formData.deposit_amount || 0);
+  const selected = sources.find(row => row.key === formData.sourceKey);
+  const staleSource = !isEdit && !!formData.sourceKey && (!selected || selected.review || Number(selected.deposit_amount) !== deposit);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || staleSource) return;
     setLoading(true);
 
     try {
       if (isEdit) {
-        // Issued invoices allow payment details and notes to be edited.
-        await billingService.updateInvoice(id!, formData as any);
+        await billingService.updateInvoice(id!, { notes:formData.notes } as any);
         navigate(`/accountant/invoices/${id}`);
       } else {
-        const res = await billingService.createInvoice({ 
-          ...formData, 
+        const res = await billingService.createInvoice({
+          ...formData,
+          payment_status:'Pending', deposit_amount:deposit,
           discount: calculatedDiscount.toFixed(2),
           tax_amount: calculatedTax.toFixed(2),
           items 
@@ -217,16 +226,18 @@ export default function InvoiceForm() {
             {!isEdit && formData.patient_id && <label className="form-label mb-3 w-100">Import charges
               <select className="form-select" value={formData.sourceKey || ''} onChange={e => chooseSource(e.target.value)}>
                 <option value="">Manual invoice</option>
-                {sources.map(row => <option key={row.key} value={row.key}>{row.kind} #{row.id} · {row.items.length} charges</option>)}
+                {sources.map(row => <option key={row.key} disabled={row.review} value={row.key}>{row.kind} #{row.id} · {row.review ? 'Needs rate review' : row.items.length + ' charges'}</option>)}
               </select>
-              <small>Review imported charges before saving. Bed charges and deposits require separate reconciliation.</small>
+              <small>Imported charges are fixed. Bed stays are billed per started 24 hours.</small>
+              {sourceError && <p role="alert">Could not load charges. Reload before importing a visit.</p>}
+              {staleSource && <p role="alert">Confirm the current charges by selecting the visit again.</p>}
             </label>}
             <div className="row g-3 mb-4">
               <div className="col-md-6">
                 <label className="form-label">Patient *</label>
                 <select className="form-select" required disabled={isEdit} value={formData.patient_id} onChange={e => {
                   if (formData.sourceKey) setItems([{description:'',quantity:1,unit_price:0,amount:0}]);
-                  setFormData({...formData, patient_id:e.target.value, sourceKey:'', appointment_id:null, admission_id:null, doctor_id:''});
+                  setFormData({...formData, patient_id:e.target.value, sourceKey:'', deposit_amount:0, appointment_id:null, admission_id:null, doctor_id:''});
                 }}>
                   <option value="">Select Patient</option>
                   {patients.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -258,25 +269,25 @@ export default function InvoiceForm() {
                     <th style={{ width: 120 }}>Quantity</th>
                     <th style={{ width: 150 }}>Unit Price</th>
                     <th style={{ width: 150 }}>Amount</th>
-                    {!isEdit && <th style={{ width: 60 }}></th>}
+                    {!locked && <th style={{ width: 60 }}></th>}
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((item, idx) => (
                     <tr key={idx}>
                       <td>
-                        <input className="form-control" required disabled={isEdit} value={item.description} onChange={(e)=>handleItemChange(idx, 'description', e.target.value)} />
+                        <input className="form-control" required disabled={locked} value={item.description} onChange={(e)=>handleItemChange(idx, 'description', e.target.value)} />
                       </td>
                       <td>
-                        <input type="number" min="1" className="form-control" required disabled={isEdit} value={item.quantity} onChange={(e)=>handleItemChange(idx, 'quantity', Number(e.target.value))} />
+                        <input type="number" min="1" className="form-control" required disabled={locked} value={item.quantity} onChange={(e)=>handleItemChange(idx, 'quantity', Number(e.target.value))} />
                       </td>
                       <td>
-                        <input type="number" min="0" step="0.01" className="form-control" required disabled={isEdit} value={item.unit_price} onChange={(e)=>handleItemChange(idx, 'unit_price', Number(e.target.value))} />
+                        <input type="number" min="0" step="0.01" className="form-control" required disabled={locked} value={item.unit_price} onChange={(e)=>handleItemChange(idx, 'unit_price', Number(e.target.value))} />
                       </td>
                       <td>
                         <input type="number" className="form-control" disabled value={item.amount} />
                       </td>
-                      {!isEdit && (
+                      {!locked && (
                         <td>
                           {idx > 0 && <button type="button" className="btn btn-soft-danger px-2" onClick={()=>removeItem(idx)}><i className="ti ti-trash"></i></button>}
                         </td>
@@ -285,22 +296,14 @@ export default function InvoiceForm() {
                   ))}
                 </tbody>
               </table>
-              {!isEdit && (
+              {!locked && (
                 <button type="button" className="btn btn-sm btn-soft-primary mt-3 mb-4" onClick={addItem}>+ Add Item</button>
               )}
             </div>
 
             <div className="row mb-4 mt-3">
               <div className="col-md-6">
-                <label className="form-label">Payment Status</label>
-                <select className="form-select" value={formData.payment_status} onChange={(e)=>setFormData({...formData, payment_status: e.target.value})}>
-                  <option value="Paid">Paid</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Overdue">Overdue</option>
-                  <option value="Cancelled">Cancelled</option>
-                </select>
-                <label className="form-label mt-3">Payment Method</label>
-                <input type="text" className="form-control" value={formData.payment_method} onChange={(e)=>setFormData({...formData, payment_method: e.target.value})} placeholder="Cash, Card, Transfer" />
+                <p>Record payments and refunds on the saved invoice.</p>
                 <label className="form-label mt-3">Notes</label>
                 <textarea className="form-control" rows={3} value={formData.notes} onChange={(e)=>setFormData({...formData, notes: e.target.value})}></textarea>
               </div>
@@ -333,12 +336,16 @@ export default function InvoiceForm() {
                   <strong>Total Net:</strong>
                   <strong className="text-primary">Rs. {netAmount.toFixed(2)}</strong>
                 </div>
+                {!isEdit && <div className="text-end mt-2">
+                  <div>Admission deposit Rs. {deposit.toFixed(2)}</div>
+                  <strong>{deposit > netAmount ? 'Refund due' : 'Balance due'} Rs. {Math.abs(netAmount-deposit).toFixed(2)}</strong>
+                </div>}
               </div>
             </div>
 
             <div className="text-end">
               <button type="button" className="btn btn-white me-2" onClick={()=>navigate(-1)}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? 'Saving...' : 'Save & Print Invoice'}</button>
+              <button type="submit" className="btn btn-primary" disabled={loading || staleSource}>{loading ? 'Saving...' : isEdit ? 'Save notes' : 'Save & Print Invoice'}</button>
             </div>
           </form>
         </div>

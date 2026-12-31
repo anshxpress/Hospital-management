@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core'
 
 const api = createRequire(new URL('../../hospital_hms_api/package.json', import.meta.url))
 
-test('Phase 1 in Chrome with an isolated API and MySQL', { timeout: 180000 }, async t => {
+test('Sprint 2 in Chrome with an isolated API and MySQL', { timeout: 180000 }, async t => {
   const sql = await api('./test/mysql')(t)
   const password = 'example-test-password'
   const hash = await api('bcryptjs').hash(password + process.env.SECRET_KEY, 4)
@@ -36,6 +36,8 @@ test('Phase 1 in Chrome with an isolated API and MySQL', { timeout: 180000 }, as
     await vite.listen()
     const origin = 'http://127.0.0.1:' + vite.httpServer.address().port
     process.env.FRONTEND_ORIGINS = origin
+    const mailbox = []
+    api('./app').locals.recoveryMail = {origin,send:(to,link)=>mailbox.push({to,link})}
     server.on('request', api('./app'))
     pool = api('./src/config/db')
     browser = await chromium.launch({ channel:process.env.HMS_BROWSER || 'chrome', headless:true })
@@ -74,6 +76,21 @@ test('Phase 1 in Chrome with an isolated API and MySQL', { timeout: 180000 }, as
       }
     }
 
+    await t.test('doctor registration requires a supplied number and persists it', () => run('admin', async page => {
+      await page.goto('/admin/doctors')
+      await page.getByRole('button',{name:'Add Doctor'}).click()
+      const form = page.locator('form').filter({has:page.locator('input[name=licenseNumber]')})
+      await form.locator('[name=name]').fill('Registration Example')
+      await form.locator('[name=email]').fill('registered@example.invalid')
+      await form.locator('[name=specialization]').selectOption('Cardiologist')
+      await form.locator('[name=department]').selectOption('General')
+      assert.equal(await form.locator('[name=licenseNumber]').evaluate(input => input.required), true)
+      await form.locator('[name=licenseNumber]').fill('REG-321')
+      await form.locator('button[type=submit]').click()
+      await page.getByText('Registration Example',{exact:true}).first().waitFor()
+      assert.equal((await sql.query("SELECT license_number FROM doctors WHERE email='registered@example.invalid'"))[0][0].license_number,'REG-321')
+    }))
+
     await t.test('admin adds outpatient hours', () => run('admin', async page => {
       await page.goto('/admin/doctors/DOC-001')
       await page.getByText('Add weekly hours').click()
@@ -88,8 +105,10 @@ test('Phase 1 in Chrome with an isolated API and MySQL', { timeout: 180000 }, as
       await page.getByPlaceholder('Enter full name').fill('Second Example')
       await page.getByPlaceholder('Enter email').fill('second@example.invalid')
       await page.getByPlaceholder('Enter phone number').fill('2000000000')
+      await page.getByLabel('Date of birth').fill('1990-05-14')
       await page.getByRole('button', {name:'Register Patient'}).click()
       await page.getByText('Second Example', {exact:true}).first().waitFor()
+      assert.equal((await sql.query("SELECT DATE_FORMAT(date_of_birth,'%Y-%m-%d') AS dob FROM patients WHERE patient_id=2"))[0][0].dob,'1990-05-14')
       await page.goto('/receptionist/appointments/new')
       const selects = page.locator('form select')
       await selects.nth(0).selectOption('2')
@@ -144,6 +163,7 @@ test('Phase 1 in Chrome with an isolated API and MySQL', { timeout: 180000 }, as
       for (const name of ['patient_id','doctor_id','ward_id']) await page.locator('[name='+name+']').selectOption('1')
       await page.locator('form select').nth(4).selectOption('1')
       await page.locator('[name=bed_id]').selectOption('1')
+      await page.locator('[name=initial_deposit]').fill('5.25')
       await page.locator('form button[type=submit]').click()
       await page.getByLabel('View admission').click()
       await page.getByText('Record treatment', {exact:true}).click()
@@ -170,11 +190,16 @@ test('Phase 1 in Chrome with an isolated API and MySQL', { timeout: 180000 }, as
       await page.locator('.content select').first().selectOption('1')
       await page.locator('[name=performedby]').fill('Test technician')
       await page.locator('[name=reportdate]').fill('2099-01-05')
-      await page.locator('[name=reportlink]').fill('https://example.invalid/demo')
+      await page.locator('[name=report]').setInputFiles({
+        name:'report.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nExample result\n%%EOF')
+      })
       await page.getByRole('button', {name:'Save Result'}).click()
       await page.waitForURL('/lab/dashboard')
       await page.goto('/lab/results')
       await page.locator('tbody').getByText('Example test').first().waitFor()
+      const downloaded = page.waitForEvent('download')
+      await page.getByRole('button',{name:'Download PDF'}).click()
+      assert.equal((await downloaded).suggestedFilename(),'report-1.pdf')
     }))
 
     await t.test('logout revokes the cookie and prevents navigation back to protected content', () => run('admin', async page => {
@@ -205,7 +230,111 @@ test('Phase 1 in Chrome with an isolated API and MySQL', { timeout: 180000 }, as
       await page.locator('form button[type=submit]').click()
       await page.getByText('Example charge').waitFor()
       await page.waitForFunction(() => document.title === 'Print requested')
-      assert.equal((await sql.query('SELECT net_amount FROM billing'))[0][0].net_amount, '12.50')
+      assert.equal((await sql.query('SELECT net_amount FROM billing'))[0][0].net_amount, '27.50')
+      await page.getByText('Balance due Rs. 22.25').waitFor()
+      await page.locator('[name=amount]').fill('22.25')
+      await page.locator('[name=method]').fill('Cash')
+      await page.getByRole('button',{name:'Record payment'}).click()
+      await page.getByText('Balance due Rs. 0.00').waitFor()
+      assert.equal((await sql.query('SELECT payment_status FROM billing'))[0][0].payment_status, 'Paid')
+    }))
+
+    await t.test('accountant returns only the unused deposit on a bed-only stay', () => run('accountant', async page => {
+      const [stay] = await sql.query(`INSERT INTO admissions
+        (patient_id,doctor_id,room_id,bed_id,admission_date,discharge_date,initial_deposit,bed_daily_rate,status)
+        VALUES (2,1,1,1,NOW()-INTERVAL 24 HOUR,NOW(),20.25,15,'DISCHARGED')`)
+      await page.goto('/accountant/invoices/new')
+      await page.locator('form select').first().selectOption('2')
+      await page.getByLabel('Import charges').selectOption('admission-' + stay.insertId)
+      await page.getByText('Refund due Rs. 5.25').waitFor()
+      await page.locator('form button[type=submit]').click()
+      await page.getByRole('button',{name:'Record refund'}).waitFor()
+      await page.waitForFunction(() => document.title === 'Print requested')
+      await page.locator('[name=amount]').fill('5.25')
+      await page.locator('[name=method]').fill('Card')
+      await page.getByRole('button',{name:'Record refund'}).click()
+      await page.getByText('Refunds Rs. 5.25').waitFor()
+      await page.getByText('Balance due Rs. 0.00').waitFor()
+      assert.equal(await page.getByRole('button',{name:'Record refund'}).count(),0)
+    }))
+
+    await t.test('admissions and discharges show retry instead of false empty lists', () => run('admin',async page => {
+      for (const [screen,path] of [['admissions','list'],['discharges','discharges']]) {
+        const url = backend+'/api/ipd/'+path
+        await page.route(url,route=>route.abort())
+        await page.goto('/admin/ipd/'+screen)
+        await page.getByText('Unable to load '+screen+'.',{exact:false}).waitFor()
+        await page.unroute(url)
+        await page.getByRole('button',{name:'Retry'}).click()
+        await page.locator('tbody').getByText('First Example').waitFor()
+      }
+    }))
+
+    await t.test('location lookups recover from a failed IPD request', () => run('admin',async page => {
+      await page.route(backend+'/api/ipd/wards',route=>route.abort())
+      await page.goto('/admin/ipd/admit')
+      await page.getByText(/Unable to load patients/).waitFor()
+      await page.unroute(backend+'/api/ipd/wards')
+      await page.getByRole('button',{name:'Retry'}).click()
+      await page.locator('[name=ward_id]').selectOption('1')
+      await page.route(backend+'/api/ipd/available-beds/1',route=>route.abort())
+      await page.locator('form select').nth(4).selectOption('1')
+      await page.getByText(/Unable to load rooms/).waitFor()
+      await page.unroute(backend+'/api/ipd/available-beds/1')
+      await page.getByRole('button',{name:'Retry'}).click()
+      await page.locator('[name=bed_id]').selectOption('1')
+    }))
+
+    for (const role of ['PHARMACY','HR','PATIENT','INSURANCE']) {
+      await sql.query('INSERT INTO users(username,full_name,email,password_hash,user_type) VALUES (?,?,?,?,?)',
+        [role,'Test '+role,role.toLowerCase()+'@example.invalid',hash,role])
+    }
+    await t.test('pharmacy catalog, receipt, count adjustment and low stock alert', () => run('pharmacy',async page => {
+      await page.getByText('Active medicines',{exact:true}).waitFor()
+      await page.goto('/pharmacy/medicines')
+      await page.locator('[name=medicine_name]').fill('Example item')
+      await page.getByRole('button',{name:'Save medicine'}).click()
+      await page.getByText('Medicine saved.').waitFor()
+      await page.goto('/pharmacy/stock')
+      await page.locator('[name=medicine_id]').selectOption('1')
+      await page.locator('[name=batch_number]').fill('Example batch')
+      await page.locator('[name=expiry_date]').fill('2099-01-01')
+      await page.locator('[name=quantity_total]').fill('12')
+      await page.getByRole('button',{name:'Receive stock'}).click()
+      await page.getByRole('button',{name:'Adjust',exact:true}).click()
+      await page.locator('[name=quantity_delta]').fill('-3')
+      await page.locator('[name=reason]').fill('Count correction')
+      await page.getByRole('button',{name:'Record adjustment'}).click()
+      await page.getByText('Count correction').waitFor()
+      await page.goto('/pharmacy/alerts')
+      await page.getByText('9 / 12').waitFor()
+    }))
+    for (const [role,section] of [['hr','Active departments'],['insurance','Policies by expiry date'],
+        ['patient','Upcoming appointments'],['doctor','Assigned patients and their next hospital visit'],['accountant','Recent invoices']]) {
+      await t.test(role+' dashboard loads',()=>run(role,async page=>{
+        await page.getByRole('heading',{name:section,exact:true}).waitFor()
+      }))
+    }
+
+    await t.test('request a recovery email and sign in with the new password',()=>run('hr',async page=>{
+      await sql.query("UPDATE users SET email_verified=1 WHERE user_type='HR'")
+      await page.locator('.profile-dropdown > a').first().click()
+      await page.getByRole('button',{name:'Sign Out'}).click()
+      await page.getByText('Forgot password?').click()
+      await page.locator('input[name=email]').fill('hr@example.invalid')
+      await page.getByRole('button',{name:'Send reset link'}).click()
+      await page.getByText(/check your email/).waitFor()
+      assert.equal(mailbox[0].to,'hr@example.invalid')
+      await page.goto(mailbox[0].link)
+      await page.locator('[name=password]').fill('new-example-password')
+      await page.locator('[name=confirm]').fill('new-example-password')
+      await page.getByRole('button',{name:'Update password'}).click()
+      await page.getByText(/Password updated/).waitFor()
+      await page.getByText('Back to sign in').click()
+      await page.locator('input[type=email]').fill('hr@example.invalid')
+      await page.locator('input[type=password]').fill('new-example-password')
+      await page.locator('button[type=submit]').click()
+      await page.waitForURL('/hr/dashboard')
     }))
   } finally {
     await browser?.close()

@@ -29,4 +29,20 @@ function calculateInvoice(body) {
   return { items, total_amount: decimal(total), discount: decimal(discount), tax_amount: decimal(tax), net_amount: decimal(net) };
 }
 
-module.exports = { calculateInvoice, statuses };
+function entryBalance(invoice, entries) {
+  let paid = 0, refunded = 0;
+  for (const entry of entries) {
+    if (entry.kind === 'payment') paid += cents(entry.amount);
+    else refunded += cents(entry.amount);
+  }
+  return balance(invoice, paid, refunded);
+}
+
+function balance(invoice, paid, refunded) {
+  if (invoice.deposit_amount == null) return { needs_review: true };
+  const due = cents(invoice.net_amount) - cents(invoice.deposit_amount) - paid + refunded;
+  return { needs_review: false, payments: decimal(paid), refunds: decimal(refunded),
+    balance_due: decimal(Math.max(0, due)), refund_due: decimal(Math.max(0, -due)) };
+}
+
+module.exports = { calculateInvoice, balance, entryBalance, cents, decimal };

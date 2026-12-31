@@ -49,6 +49,7 @@ export interface Doctor {
   id: string; name: string; specialization: string; department: string
   avatar?: string; rating: number; totalPatients: number; available: boolean
   email: string; phone: string; experience: number
+  licenseNumber?: string | null
   degree?: string
   awards?: { title: string; year: string }[]
   certifications?: string[]

@@ -1,257 +1,146 @@
-const express = require("express");
-const router = express.Router();
-const db = require("./../config/db");
+const router = require('express').Router();
+const db = require('../config/db').promise();
+const { handler, validId, money, RequestError, transaction } = require('../utils/transaction');
 
-router.get("/active-medicines", async (req, res) => {
-  try {
-    const query =
-      "SELECT medicine_name, generic_name, brand_name, dosage_forms, composition, manufacturer, description, is_active, item_type, category_name where is_active = 1";
-    const [rows] = db.promise().query(query);
-    res.status(200).json({
-      success: true,
-      status: 200,
-      message: "Active Medicines select query ran successfully",
-    });
-  } catch (err) {
-    res.status(400).json({
-      success: false,
-      status: 400,
-      message: "Error getting medicines",
-      error: err,
-    });
+function text(value, limit, required=false) {
+  if (!required && (value == null || value === '')) return null;
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > limit) {
+    throw new RequestError(400,'Missing or invalid text field');
   }
-});
-
-router.get("/getMedicine/:medicine_id", async (req, res) => {
-  try {
-    const { medicine_id } = req.params;
-    const query =
-      "SELECT medicine_name, generic_name, brand_name, dosage_forms, composition, manufacturer, description, item_type, category_name FROM medicines WHERE medicine_id = ?";
-    const [rows] = await db.promise().query(query, [medicine_id]);
-    res.status(200).json({
-      success: true,
-      status: 200,
-      message: "Medicine select query ran successfully",
-      data: rows,
-    });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      status: 400,
-      message: "Error getting medicine",
-      error: error,
-    });
+  return value.trim();
+}
+function id(value) {
+  if (!validId(value)) throw new RequestError(400,'Invalid identifier or quantity');
+  return Number(value);
+}
+function date(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+      !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0,10)!==value) {
+    throw new RequestError(400,'Invalid batch date');
   }
-});
-
-router.get("/getMedicineBatch/:batch_id", async (req, res) => {
-  try {
-    const { batch_id } = req.params;
-    const query =
-      "SELECT mb.batch_number, m.medicine_name, mb.expiry_date, mb.manufacture_date, mb.purchase_price, mb.selling_price, mb.mrp, mb.quantity_total, mb.quantity_available, mb.rack_location, mb.gst_percentage, mb.discount_percentage FROM medicine_batches mb JOIN medicines m ON mb.medicine_id = m.medicine_id where mb.batch_id = ?";
-    const [rows] = await db.promise().query(query, [batch_id]);
-    res.status(200).json({
-      success: true,
-      status: 200,
-      message: "Medicine Batch select query ran successfully",
-      data: rows,
-    });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      status: 400,
-      message: "Error getting medicine batch",
-      error: error,
-    });
+  return value;
+}
+function metadata(body) {
+  const fields = {};
+  if ('rack_location' in body) fields.rack_location = text(body.rack_location,100);
+  for (const field of ['purchase_price','selling_price','mrp','gst_percentage','discount_percentage']) {
+    if (body[field] == null || body[field] === '') continue;
+    if (!money(body[field]) || (field.endsWith('percentage') && Number(body[field]) > 100)) {
+      throw new RequestError(400,'Invalid price or percentage');
+    }
+    fields[field] = body[field];
   }
-});
+  return fields;
+}
+const batches = `SELECT b.*,m.medicine_name, DATE_FORMAT(b.expiry_date,'%Y-%m-%d') AS expiry,
+    DATEDIFF(b.expiry_date,CURDATE()) AS days_left FROM medicine_batches b JOIN medicines m USING(medicine_id)`;
+router.get(['/','/active-medicines'],handler(async (_req,res) => {
+  const [data] = await db.query('SELECT * FROM medicines WHERE is_active=1 ORDER BY medicine_name,medicine_id');
+  res.json({success:true,data});
+}));
+router.get('/batches', handler(async (_req,res) => {
+  const [data] = await db.query(batches+' WHERE m.is_active=1 ORDER BY b.expiry_date,b.batch_id');
+  res.json({success:true,data});
+}));
+router.get('/movements', handler(async (_req,res) => {
+  const [data] = await db.query(`SELECT s.id,s.created_at,s.quantity_delta,s.reason,s.recorded_by,
+    m.medicine_name,b.batch_number FROM stock_movements s JOIN medicine_batches b USING(batch_id)
+    JOIN medicines m USING(medicine_id) ORDER BY s.id DESC LIMIT 50`);
+  res.json({success:true,data});
+}));
+router.get('/getMedicine/:medicine_id', handler(async (req,res) => {
+  const [[data]] = await db.query('SELECT * FROM medicines WHERE medicine_id=? AND is_active=1',[id(req.params.medicine_id)]);
+  if (!data) throw new RequestError(404,'Medicine unavailable');
+  res.json({success:true,data});
+}));
+router.get('/getMedicineBatch/:batch_id',handler(async (req,res) => {
+  const [[data]] = await db.query(batches+' WHERE b.batch_id=?',[id(req.params.batch_id)]);
+  if (!data) throw new RequestError(404,'Batch unavailable');
+  res.json({success:true,data});
+}));
 
-router.post("/addMedicine", async (req, res) => {
-  try {
-    const {
-      medicine_name,
-      generic_name,
-      brand_name,
-      dosage_forms,
-      composition,
-      manufacturer,
-      description,
-      item_type,
-      category_name,
-    } = req.body;
-
-    const query =
-      "INSERT INTO medicines (medicine_name, generic_name, brand_name, dosage_forms, composition, manufacturer, description, item_type, category_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-
-    await db
-      .promise()
-      .query(query, [
-        medicine_name,
-        generic_name,
-        brand_name,
-        dosage_forms,
-        composition,
-        manufacturer,
-        description,
-        item_type,
-        category_name,
-      ]);
-
-    res.status(201).json({
-      success: true,
-      status: 201,
-      message: "Medicine added successfully",
-    });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      status: 400,
-      message: "Error adding medicine",
-      error: error,
-    });
+const save = handler(async (req,res) => {
+  const fields = {medicine_name:text(req.body.medicine_name,150,true)};
+  for (const [field,limit] of Object.entries({generic_name:150,brand_name:150,dosage_forms:150,
+      composition:255,manufacturer:150,description:2048,item_type:80,category_name:100})) {
+    if (field in req.body) fields[field] = text(req.body[field],limit);
   }
-});
-
-router.delete("/deleteMedicine/:medicine_id", async (req, res) => {
-  try {
-    const { medicine_id } = req.params;
-    const query = "DELETE FROM medicines WHERE medicine_id = ?";
-    await db.promise().query(query, [medicine_id]);
-    res.status(200).json({
-      success: true,
-      status: 200,
-      message: "Medicine deleted successfully",
-    });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      status: 400,
-      message: "Error deleting medicine",
-      error: error,
-    });
+  if (req.method==='POST') {
+    const [saved] = await db.query('INSERT INTO medicines SET ?', [fields]);
+    return res.status(201).json({success:true,data:{medicine_id:saved.insertId}});
   }
+  const [result] = await db.query('UPDATE medicines SET ? WHERE medicine_id=? AND is_active=1',[fields,id(req.params.medicine_id)]);
+  if (!result.affectedRows) throw new RequestError(404,'Medicine unavailable');
+  res.json({success:true});
 });
+router.post(['/','/addMedicine'],save);
+router.put('/editMedicine/:medicine_id',save);
+router.delete('/deleteMedicine/:medicine_id',handler(async (req,res) => {
+  await transaction(async conn => {
+    const key = id(req.params.medicine_id);
+    const [[medicine]] = await conn.query('SELECT medicine_id FROM medicines WHERE medicine_id=? AND is_active=1 FOR UPDATE',[key]);
+    if (!medicine) throw new RequestError(404,'Medicine unavailable');
+    const [stock] = await conn.query('SELECT batch_id FROM medicine_batches WHERE medicine_id=? AND quantity_available>0',[key]);
+    if (stock.length) throw new RequestError(409,'Record remaining stock before archiving');
+    await conn.query('UPDATE medicines SET is_active=0 WHERE medicine_id=?',[key]);
+  });
+  res.json({success:true});
+}));
 
-router.put("/editMedicine/:medicine_id", async (req, res) => {
-  try {
-    const { medicine_id } = req.params;
-    const {
-      medicine_name,
-      generic_name,
-      brand_name,
-      dosage_forms,
-      composition,
-      manufacturer,
-      description,
-      item_type,
-      category_name,
-    } = req.body;
-
-    const query =
-      "UPDATE medicines SET medicine_name = ?, generic_name = ?, brand_name = ?, dosage_forms = ?, composition = ?, manufacturer = ?, description = ?, item_type = ?, category_name = ? WHERE medicine_id = ?";
-
-    await db
-      .promise()
-      .query(query, [
-        medicine_name,
-        generic_name,
-        brand_name,
-        dosage_forms,
-        composition,
-        manufacturer,
-        description,
-        item_type,
-        category_name,
-        medicine_id,
-      ]);
-
-    res.status(200).json({
-      success: true,
-      status: 200,
-      message: "Medicine updated successfully",
-    });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      status: 400,
-      message: "Error updating medicine",
-      error: error,
-    });
+router.post(['/batches','/addMedicineBatch'],handler(async (req,res) => {
+  const body = req.body;
+  const medicine_id = id(body.medicine_id);
+  const quantity = id(body.quantity_total);
+  const expiry_date = date(body.expiry_date);
+  const manufacture_date = body.manufacture_date ? date(body.manufacture_date) : null;
+  if (quantity > 2147483647 || (manufacture_date && manufacture_date >= expiry_date)) {
+    throw new RequestError(400,'Check batch quantity and dates');
   }
-});
+  const batch_id = await transaction(async conn => {
+    const [[medicine]] = await conn.query("SELECT medicine_id,DATE_FORMAT(CURDATE(),'%Y-%m-%d') AS today FROM medicines WHERE medicine_id=? AND is_active=1 FOR UPDATE",[medicine_id]);
+    if (!medicine) throw new RequestError(404,'Medicine unavailable');
+    if (expiry_date <= medicine.today || manufacture_date > medicine.today) throw new RequestError(400,'Check manufacture and expiry dates');
+    const [batch] = await conn.query('INSERT INTO medicine_batches SET ?', [{...metadata(body),medicine_id,
+      batch_number:text(body.batch_number,80,true),expiry_date,manufacture_date,quantity_total:quantity,quantity_available:quantity}]);
+    await conn.query("INSERT INTO stock_movements(batch_id,quantity_delta,reason,recorded_by) VALUES (?,?,'Received',?)",
+      [batch.insertId,quantity,req.user.user_id]);
+    return batch.insertId;
+  });
+  res.status(201).json({success:true,data:{batch_id}});
+}));
 
-router.delete("/deleteMedicineBatch/:batch_id", async (req, res) => {
-  try {
-    const { batch_id } = req.params;
-    const query = "DELETE FROM medicine_batches WHERE batch_id = ?";
-    await db.promise().query(query, [batch_id]);
-    res.status(200).json({
-      success: true,
-      status: 200,
-      message: "Medicine batch deleted successfully",
-    });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      status: 400,
-      message: "Error deleting medicine batch",
-      error: error,
-    });
+router.post('/batches/:id/adjust',handler(async (req,res) => {
+  const key = id(req.params.id);
+  const {quantity_delta:delta,expected_quantity:previous} = req.body;
+  const reason = text(req.body.reason,200,true);
+  if (!Number.isSafeInteger(delta) || !delta || !Number.isInteger(previous)) throw new RequestError(400,'Enter a whole stock change and current quantity');
+  const quantity_available = await transaction(async conn => {
+    const [[batch]] = await conn.query('SELECT * FROM medicine_batches WHERE batch_id=? FOR UPDATE',[key]);
+    if (!batch) throw new RequestError(404,'Batch unavailable');
+    const next = batch.quantity_available + delta;
+    if (previous !== batch.quantity_available || next < 0 || next > batch.quantity_total) {
+      throw new RequestError(409,'Stock changed or quantity exceeds batch limits. Refresh and review.');
+    }
+    if (delta > 0) {
+      const [[active]] = await conn.query('SELECT medicine_id FROM medicines WHERE medicine_id=? AND is_active=1 FOR UPDATE',[batch.medicine_id]);
+      if (!active) throw new RequestError(409,'Medicine archived');
+    }
+    await conn.query('UPDATE medicine_batches SET quantity_available=? WHERE batch_id=?',[next,key]);
+    await conn.query('INSERT INTO stock_movements(batch_id,quantity_delta,reason,recorded_by) VALUES (?,?,?,?)',
+      [key,delta,reason,req.user.user_id]);
+    return next;
+  });
+  res.json({success:true,data:{quantity_available}});
+}));
+router.put('/editMedicineBatch/:batch_id',handler(async (req,res) => {
+  if (Object.keys(req.body).some(key => !['purchase_price','selling_price','mrp','rack_location','gst_percentage','discount_percentage'].includes(key))) {
+    throw new RequestError(400,'Only location and prices are editable. Record stock adjustments separately.');
   }
-});
-
-router.put("/editMedicineBatch/:batch_id", async (req, res) => {
-  try {
-    const { batch_id } = req.params;
-    const {
-      medicine_id,
-      batch_number,
-      manufacture_date,
-      expiry_date,
-      purchase_price,
-      selling_price,
-      mrp,
-      quantity_total,
-      quantity_available,
-      rack_location,
-      gst_percentage,
-      discount_percentage,
-    } = req.body;
-
-    const query =
-      "UPDATE medicine_batches SET medicine_id = ?, batch_number = ?, manufacture_date = ?, expiry_date = ?, purchase_price = ?, selling_price = ?, mrp = ?, quantity_total = ?, quantity_available = ?, rack_location = ?, gst_percentage = ?, discount_percentage = ? WHERE batch_id = ?";
-
-    await db
-      .promise()
-      .query(query, [
-        medicine_id,
-        batch_number,
-        manufacture_date,
-        expiry_date,
-        purchase_price,
-        selling_price,
-        mrp,
-        quantity_total,
-        quantity_available,
-        rack_location,
-        gst_percentage,
-        discount_percentage,
-        batch_id,
-      ]);
-
-    res.status(200).json({
-      success: true,
-      status: 200,
-      message: "Medicine batch updated successfully",
-    });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      status: 400,
-      message: "Error updating medicine batch",
-      error: error,
-    });
-  }
-});
-
+  const fields = metadata(req.body);
+  if (!Object.keys(fields).length) throw new RequestError(400,'No batch details supplied');
+  const [result] = await db.query('UPDATE medicine_batches SET ? WHERE batch_id=?',[fields,id(req.params.batch_id)]);
+  if (!result.affectedRows) throw new RequestError(404,'Batch unavailable');
+  res.json({success:true});
+}));
+router.delete('/deleteMedicineBatch/:batch_id',(_req,res) => res.status(409).json({message:'Batch history is retained. Record an adjustment instead.'}));
 module.exports = router;

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ReportLink from './ReportLink'
 import axios from '@/utils/axiosInstance'
 
 export default function TestResults() {
@@ -65,14 +66,7 @@ export default function TestResults() {
 
                     <td>
 
-                      <a
-                        href={r.reportlink}
-                        target="_blank"
-                        className="btn btn-sm btn-primary"
-                      >
-                        View
-                      </a>
-
+                      <ReportLink url={r.reportlink} id={r.testid} />
                     </td>
 
                   </tr>

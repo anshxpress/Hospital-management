@@ -32,6 +32,15 @@ const Users = () => {
     fetchUsers(currentPage);
   }, [currentPage]);
 
+  const recovery = async (user:any) => {
+    const verified = !user.email_verified
+    if (!confirm(verified ? 'Have you verified ownership of '+user.email+' for '+user.full_name+'? Enable recovery only after confirmation.' : 'Disable password recovery for '+user.email+'?')) return
+    try {
+      await axiosInstance.put('/users/'+user.user_id+'/recovery-email', {email:user.email,verified})
+      await fetchUsers(currentPage)
+    } catch { setError('Could not update the recovery address. Refresh users and retry.') }
+  }
+
   const handleDelete = async (id: number) => {
     const confirmDelete = window.confirm("Are you sure you want to delete this user?");
 
@@ -85,7 +94,11 @@ const Users = () => {
             {users.map((user: any) => (
               <tr key={user.user_id}>
                 <td>{user.full_name}</td>
-                <td>{user.email}</td>
+                <td>{user.email}
+                  {user.isactive === 1 && user.email && <div><button className="btn btn-link btn-sm p-0" onClick={() => recovery(user)}>
+                    {user.email_verified ? 'Disable email recovery' : 'Confirm recovery email'}
+                  </button></div>}
+                </td>
                 <td>{user.mobile}</td>
                 <td>{user.user_type}</td>
 

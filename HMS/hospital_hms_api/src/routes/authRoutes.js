@@ -12,4 +12,7 @@ router.get("/refresh", authController.refresh);
 // POST http://localhost:4000/auth/logout
 router.post("/logout", authController.logout);
 
+const recovery = require('../controllers/recovery');
+router.post('/forgot-password', recovery.requestReset);
+router.post('/reset-password', recovery.reset);
 module.exports = router;

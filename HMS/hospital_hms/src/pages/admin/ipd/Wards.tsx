@@ -27,7 +27,9 @@ export default function Wards() {
         fetchWards()
     }, [])
 
+    const [failed,setFailed] = useState(false)
     const fetchWards = async () => {
+            setFailed(false)
             try {
                 const res = await axios.get(`/api/ipd/wards`)
 
@@ -38,7 +40,7 @@ export default function Wards() {
                 setWards(wardsData)
 
             } catch (error) {
-                console.error(error)
+                setFailed(true)
             }
     }
 
@@ -53,7 +55,7 @@ export default function Wards() {
             fetchWards()
             alert("Ward added successfully")
         } catch (error) {
-            console.error(error)
+            alert('Could not save the ward change. Try again.')
         }
     }
 
@@ -66,7 +68,7 @@ export default function Wards() {
             setShowModal(false)
             fetchWards()
         } catch (err) {
-            console.error(err)
+            alert('Could not update the ward. Try again.')
         }
     }
 
@@ -77,7 +79,7 @@ export default function Wards() {
 
             fetchWards()
         } catch (error) {
-            console.error(error)
+            alert('Could not save the ward change. Try again.')
         }
     }
 
@@ -105,6 +107,7 @@ export default function Wards() {
 
   return (
     <div className="content pb-0">
+      {failed && <div role="alert" className="alert alert-danger">Unable to load wards. <button className="btn btn-link" onClick={fetchWards}>Retry</button></div>}
 
       {/* Header */}
       <div className="page-breadcrumb mb-4">
