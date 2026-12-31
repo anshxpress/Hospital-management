@@ -1,98 +1,87 @@
-const express = require("express");
+const express = require('express');
+const cors = require('cors');
+const cookieParser = require('cookie-parser');
+require('dotenv').config({ path: require('path').join(__dirname, '.env') });
+const verifyJWT = require('./src/middlwares/verifyJWT');
+const auth = require('./src/controllers/authController');
 const app = express();
-const cors = require("cors");
-const cookieParser = require("cookie-parser");
-require("dotenv").config({ path: ".env" });
-var bodyParser = require("body-parser");
+app.disable('x-powered-by');
+
+const origins = (process.env.FRONTEND_ORIGINS || 'http://localhost:5173').split(',').map(s => s.trim());
+app.use(cors({ origin: origins, credentials: true }));
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.get('origin') && !origins.includes(req.get('origin'))) {
+    return res.status(403).json({ success: false, message: 'Origin not allowed' });
+  }
+  // Keep driver errors and query details out of legacy route responses.
+  const json = res.json.bind(res);
+  res.json = body => {
+    if (res.statusCode >= 400) {
+      const message = res.statusCode >= 500 ? 'Internal server error' :
+        body instanceof Error || body?.sql || body?.sqlMessage ? 'Invalid request' : body?.message || 'Request failed';
+      return json({ success: false, status: res.statusCode, message });
+    }
+    return json(body);
+  };
+  next();
+});
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+app.use((req, res, next) => {
+  if (Array.isArray(req.body) || Object.entries(req.body).some(([key, value]) =>
+    value && typeof value === 'object' && !['items', 'awards', 'certifications'].includes(key))) {
+    return res.status(400).json({ message: 'Invalid request fields' });
+  }
+  next();
+});
 app.use(cookieParser());
-const db = require("./src/config/db");
-app.use(express.json());
-app.use(cors({
-        origin: ["http://localhost:5173"], // frontend URL
-        methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
-        credentials: true
-}));
-app.options("*", cors());
-app.use("/uploads", express.static("uploads"));
-app.get("/", (req, res) => {
-        try {
-                console.log("hospital_hms 2.0 API is running.........");
-                res.send("<h1>hospital_hms 2.0 API is running.........</h1>");
-        } catch (err) {
-                console.error(err);
-        }
-});
-// app.use((req, res, next) => {
-//   console.log(`${req.method} ${req.url} - ${new Date().toISOString()}`);
-//   next();
-// });
+app.get('/', (_req, res) => res.json({ success: true }));
+app.use(['/auth', '/api/auth'], require('./src/routes/authRoutes'));
+app.post(['/users/login', '/users/user-login'], auth.login);
+app.use(verifyJWT);
 
+function mount(paths, name, read = [], write = []) {
+  const router = require('./src/routes/' + name);
+  app.use(paths, (req, res, next) => {
+    const role = req.user.user_type;
+    const allowed = ['GET', 'HEAD'].includes(req.method) ? read : write;
+    if (role === 'ADMIN' || allowed.includes(role)) return next();
+    res.status(403).json({ message: 'Access denied' });
+  }, router);
+}
 
-const authRoute = require("./src/routes/authRoutes");
-app.use("/auth", authRoute);
-const userDetailsRoute = require("./src/routes/userdetails");
-app.use("/profile", userDetailsRoute);
-const usersRoute = require("./src/routes/users");
-app.use("/users", usersRoute);
-const citiesRoute = require("./src/routes/cities");
-app.use("/cities", citiesRoute);
-const noticeRoute = require("./src/routes/notice");
-app.use("/notice", noticeRoute);
+const reception = ['RECEPTIONIST'];
+const directory = ['RECEPTIONIST', 'ACCOUNTANT'];
+mount('/profile', 'userdetails');
+mount('/users', 'users');
+mount('/cities', 'cities', reception);
+mount('/notice', 'notice');
+mount('/complaints', 'complaints');
+mount('/testimonial', 'testimonial');
+mount('/settings', 'settings', ['ACCOUNTANT']);
+mount(['/api/admindoctors', '/api/doctors'], 'admindoctors', directory);
+mount('/api/patients', 'patientRoutes', [...directory, 'DOCTOR', 'PATIENT', 'USER', 'INSURANCE'], reception);
+mount('/patients', 'patients', ['RECEPTIONIST', 'DOCTOR', 'INSURANCE'], reception);
+mount('/api/appointments', 'appointmentRoutes', reception, reception);
+mount('/api/billing', 'billingRoutes', ['ACCOUNTANT'], ['ACCOUNTANT']);
+mount('/contacts', 'contacts');
+mount(['/labtest', '/api/lab'], 'labTest', ['LAB'], ['LAB']);
+mount('/api/ipd', 'ipdRoutes');
+mount('/insurance', 'insurance', ['INSURANCE', 'DOCTOR'], ['INSURANCE', 'DOCTOR']);
+mount('/api/departments', 'departmentRoutes', ['HR']);
+mount('/api/schedules', 'doctorSchedules', reception);
+mount(['/ots', '/api/ots'], 'otRoutes');
+mount(['/ot-equipments', '/api/ot-equipments'], 'otEquipmentRoutes');
 
-const complaintsRoute = require('./src/routes/complaints');
-app.use('/complaints', complaintsRoute);
-const testimonialRoute = require("./src/routes/testimonial");
-app.use("/testimonial", testimonialRoute);
+app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
+app.use(require('./src/middlwares/errorHandler'));
 
-const settingsRoutes = require("./src/routes/settings");
-app.use("/settings", settingsRoutes);
-
-const adminDoctorsRoute = require("./src/routes/admindoctors");
-app.use("/api/admindoctors", adminDoctorsRoute);
-
-const patientRoutes = require("./src/routes/patientRoutes");
-app.use("/api/patients", patientRoutes);
-
-const appointmentRoutes = require("./src/routes/appointmentRoutes");
-app.use("/api/appointments", appointmentRoutes);
-
-const billingRoutes = require("./src/routes/billingRoutes");
-app.use("/api/billing", billingRoutes);
-
-
-const contactsRoute = require("./src/routes/contacts");
-app.use("/contacts", contactsRoute);
-
-const labTestRoutes = require("./src/routes/labTest");
-app.use("/labtest", labTestRoutes);
-
-const ipdRoutes = require("./src/routes/ipdRoutes");
-app.use("/api/ipd", ipdRoutes);
-
-const patientsRoute = require("./src/routes/patients");
-app.use("/patients", patientsRoute);
-
-const insuranceRoute = require("./src/routes/insurance");
-app.use("/insurance", insuranceRoute);
-
-const errorHandler = require("./src/middlwares/errorHandler");
-app.use(errorHandler);
-const departmentRoutes = require("./src/routes/departmentRoutes");
-app.use("/api/departments", departmentRoutes);
-
-const doctorSchedules = require("./src/routes/doctorSchedules");
-app.use("/api/schedules", doctorSchedules);
-
-const otRoutes = require("./src/routes/otRoutes");
-app.use("/ots", otRoutes);
-
-const otEquipmentRoutes = require("./src/routes/otEquipmentRoutes");
-app.use("/ot-equipments", otEquipmentRoutes);
-
-app.listen(process.env.PORT || 4000, function () {
-        console.log("App running on port 4000.");
-});
-// console.log(__dirname);
+if (require.main === module) {
+  const required = ['DB_HOST', 'DB_USER', 'DB_NAME', 'SECRET_KEY', 'ACCESS_TOKEN_SECRET', 'REFRESH_TOKEN_SECRET'];
+  const missing = required.filter(key => !process.env[key]);
+  if (missing.length) throw new Error('Missing environment variables ' + missing.join(', '));
+  const port = Number(process.env.PORT || 4000);
+  app.listen(port, () => console.log('HMS API listening on port', port));
+}
 module.exports = app;

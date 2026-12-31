@@ -6,18 +6,19 @@ import { Appointment } from '../../types'
 export default function AppointmentList() {
   const navigate = useNavigate()
   const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [history, setHistory] = useState(false)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('All')
   const [searchTerm, setSearchTerm] = useState('')
 
   useEffect(() => {
     fetchAppointments()
-  }, [])
+  }, [history])
 
   const fetchAppointments = async () => {
     setLoading(true)
     try {
-      const data = await appointmentService.getAllAppointments()
+      const data = await appointmentService.getAllAppointments(history ? 'history' : 'upcoming')
       // Note: Backend might return different structures, adapting to common patterns
       const list = Array.isArray(data) ? data : (data.data || [])
       setAppointments(list)
@@ -33,12 +34,12 @@ export default function AppointmentList() {
       await appointmentService.updateStatus(id, newStatus)
       fetchAppointments()
     } catch (err) {
-      console.error('Error updating status:', err)
+      alert((err as any).response?.data?.message || 'Could not update appointment')
     }
   }
 
   const handleDelete = async (id: string) => {
-    if (window.confirm('Are you sure you want to delete this appointment?')) {
+    if (window.confirm('Cancel this appointment?')) {
       try {
         await appointmentService.deleteAppointment(id)
         fetchAppointments()
@@ -73,6 +74,7 @@ export default function AppointmentList() {
 
   return (
     <div className="content pb-0">
+      <button className="btn btn-outline-primary mb-3" onClick={() => setHistory(!history)}>{history ? "Show upcoming appointments" : "View appointment history"}</button>
       <div className="d-md-flex d-block align-items-center justify-content-between page-breadcrumb mb-4">
         <div className="my-auto mb-2">
           <h2 className="mb-1 fw-bold text-dark">Appointment Management</h2>
@@ -190,18 +192,18 @@ export default function AppointmentList() {
                         </button>
                         <ul className="dropdown-menu dropdown-menu-end border-0 shadow-sm p-2">
                           <li><h6 className="dropdown-header">Manage Status</h6></li>
-                          {a.status === 'Scheduled' && (
+                          {['Scheduled', 'Confirmed'].includes(a.status) && (
                             <li><button className="dropdown-item rounded" onClick={() => handleStatusChange(a.id, 'Checked In')}><i className="ti ti-login me-2 text-success"></i>Check In</button></li>
                           )}
                           {a.status === 'Checked In' && (
                             <li><button className="dropdown-item rounded" onClick={() => handleStatusChange(a.id, 'Waiting')}><i className="ti ti-clock me-2 text-warning"></i>Mark Waiting</button></li>
                           )}
-                          {['Scheduled', 'Checked In', 'Waiting'].includes(a.status) && (
+                          {a.status === 'Scheduled' && (
                             <li><button className="dropdown-item rounded" onClick={() => handleStatusChange(a.id, 'Confirmed')}><i className="ti ti-check me-2 text-info"></i>Confirm</button></li>
                           )}
                           <li><hr className="dropdown-divider" /></li>
                           <li><Link className="dropdown-item rounded" to={`/receptionist/appointments/edit/${a.id}`}><i className="ti ti-edit me-2 text-primary"></i>Edit Details</Link></li>
-                          <li><button className="dropdown-item rounded text-danger" onClick={() => handleDelete(a.id)}><i className="ti ti-trash me-2"></i>Delete</button></li>
+                          <li><button className="dropdown-item rounded text-danger" onClick={() => handleDelete(a.id)}><i className="ti ti-trash me-2"></i>Cancel appointment</button></li>
                         </ul>
                       </div>
                     </td>

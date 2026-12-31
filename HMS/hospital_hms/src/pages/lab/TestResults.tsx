@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 
 export default function TestResults() {
 
   const [results, setResults] = useState([]);
 
-  const API = "http://localhost:4000";
 
   useEffect(() => {
     fetchResults();
@@ -13,7 +12,7 @@ export default function TestResults() {
 
   const fetchResults = async () => {
 
-    const res = await axios.get(`${API}/labtest/results`);
+    const res = await axios.get(`/labtest/results`);
 
     setResults(res.data);
 

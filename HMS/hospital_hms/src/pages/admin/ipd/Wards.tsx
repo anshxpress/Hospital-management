@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom"
 import { useEffect, useState } from "react"
-import axios from "axios"
+import axios from '@/utils/axiosInstance'
 
 interface Ward {
   ward_id: number
@@ -9,7 +9,6 @@ interface Ward {
   floor_number: number
 }
 
-const API = "http://localhost:4000"
 
 export default function Wards() {
 
@@ -30,7 +29,7 @@ export default function Wards() {
 
     const fetchWards = async () => {
             try {
-                const res = await axios.get(`${API}/api/ipd/wards`)
+                const res = await axios.get(`/api/ipd/wards`)
 
                 const wardsData = Array.isArray(res.data)
                 ? res.data
@@ -49,7 +48,7 @@ export default function Wards() {
 
     const addWard = async () => {
         try {
-            await axios.post(`${API}/api/ipd/wards`, form)
+            await axios.post(`/api/ipd/wards`, form)
             setShowModal(false)
             fetchWards()
             alert("Ward added successfully")
@@ -61,7 +60,7 @@ export default function Wards() {
     const updateWard = async () => {
         try {
             await axios.put(
-            `${API}/api/ipd/wards/${editingId}`,
+            `/api/ipd/wards/${editingId}`,
             form
             )
             setShowModal(false)
@@ -71,10 +70,10 @@ export default function Wards() {
         }
     }
 
-    const deleteWard = async (id) => {
+    const deleteWard = async (id: number) => {
         if (!window.confirm("Delete this ward?")) return
         try {
-            await axios.delete(`${API}/api/ipd/wards/${id}`)
+            await axios.delete(`/api/ipd/wards/${id}`)
 
             fetchWards()
         } catch (error) {

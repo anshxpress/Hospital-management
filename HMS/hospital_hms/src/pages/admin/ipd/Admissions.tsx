@@ -1,8 +1,18 @@
 import { Link } from "react-router-dom"
 import { useEffect, useState } from "react"
-import axios from "axios"
+import axios from '@/utils/axiosInstance'
 
-const StatusBadge = ({ status }) => {
+type Admission = {
+  admission_id: number
+  patient_name: string
+  doctor_name: string
+  room_number: string
+  bed_number: string
+  admission_date: string
+  status: "ADMITTED" | "DISCHARGED"
+}
+
+const StatusBadge = ({ status }: Pick<Admission, "status">) => {
 
   const styles = {
     ADMITTED: "badge bg-soft-success text-success",
@@ -18,7 +28,7 @@ const StatusBadge = ({ status }) => {
 
 export default function Admissions() {
 
-  const [admissions, setAdmissions] = useState([])
+  const [admissions, setAdmissions] = useState<Admission[]>([])
 
   useEffect(() => {
     fetchAdmissions()
@@ -69,7 +79,7 @@ export default function Admissions() {
           <div className="card">
 
             <div className="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-              <h5 className="card-title mb-0">Admitted Patients</h5>
+              <h5 className="card-title mb-0">Admission history</h5>
             </div>
 
             <div className="card-body p-0">
@@ -119,18 +129,11 @@ export default function Admissions() {
 
                             <Link
                               to={`/admin/ipd/${a.admission_id}`}
-                              className="btn btn-sm btn-icon btn-soft-primary"
+                              aria-label="View admission" className="btn btn-sm btn-icon btn-soft-primary"
                             >
                               <i className="ti ti-eye"></i>
                             </Link>
 
-                            <button className="btn btn-sm btn-icon btn-soft-success">
-                              <i className="ti ti-edit"></i>
-                            </button>
-
-                            <button className="btn btn-sm btn-icon btn-soft-danger">
-                              <i className="ti ti-trash"></i>
-                            </button>
 
                           </div>
                         </td>

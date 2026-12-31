@@ -7,9 +7,21 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { restoreSession } from './utils/axiosInstance'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-)
+localStorage.removeItem('token')
+localStorage.removeItem('hms-auth')
+async function start() {
+  try {
+    await restoreSession()
+  } catch {
+    // An expired or unavailable session starts at the login screen.
+  }
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  )
+}
+
+void start()

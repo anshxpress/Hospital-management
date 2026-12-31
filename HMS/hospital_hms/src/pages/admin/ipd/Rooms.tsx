@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import axios from "axios"
+import axios from '@/utils/axiosInstance'
 
 interface Room {
   room_id: number
@@ -16,7 +16,6 @@ interface Ward {
   ward_name: string
 }
 
-const API = "http://localhost:4000"
 
 export default function Rooms() {
 
@@ -41,7 +40,7 @@ export default function Rooms() {
 
     const fetchRooms = async () => {
             try {
-                const res = await axios.get(`${API}/api/ipd/rooms`)
+                const res = await axios.get(`/api/ipd/rooms`)
                 const roomsData = Array.isArray(res.data)
                 ? res.data
                 : res.data.data || []
@@ -52,7 +51,7 @@ export default function Rooms() {
     }
 
     const fetchWards = async () => {
-        const res = await axios.get(`${API}/api/ipd/wards`)
+        const res = await axios.get(`/api/ipd/wards`)
         setWards(res.data)
     }
 
@@ -61,20 +60,20 @@ export default function Rooms() {
     }
 
     const addRoom = async () => {
-        await axios.post(`${API}/api/ipd/rooms`, form)
+        await axios.post(`/api/ipd/rooms`, form)
         setShowModal(false)
         fetchRooms()
     }
 
     const updateRoom = async () => {
-        await axios.put(`${API}/api/ipd/rooms/${editingId}`, form)
+        await axios.put(`/api/ipd/rooms/${editingId}`, form)
         setShowModal(false)
         fetchRooms()
     }
 
     const deleteRoom = async (id: number) => {
         if (!window.confirm("Delete this room?")) return
-        await axios.delete(`${API}/api/ipd/rooms/${id}`)
+        await axios.delete(`/api/ipd/rooms/${id}`)
         fetchRooms()
     }
 

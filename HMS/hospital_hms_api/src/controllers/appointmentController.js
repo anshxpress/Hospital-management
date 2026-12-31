@@ -1,101 +1,84 @@
-const db = require("../config/db");
+const db = require('../config/db');
+const { handler, transaction, RequestError, validId } = require('../utils/transaction');
+const { available, doctorId } = require('../utils/slots');
 
-// Get all appointments (with patient and doctor details)
-const getAllAppointments = async (req, res) => {
-    try {
-        const query = `
-            SELECT 
-                a.appointment_id as id,
-                CONCAT('TK-', a.appointment_id) as token,
-                p.full_name as patientName,
-                d.full_name as doctorName,
-                DATE_FORMAT(a.appointment_date, '%Y-%m-%d') as date,
-                a.appointment_time as time,
-                a.status
-            FROM appointments a
-            LEFT JOIN patients p ON a.patient_id = p.patient_id
-            LEFT JOIN doctors d ON a.doctor_id = d.doctor_id
-            WHERE a.appointment_date >= CURDATE()
-            ORDER BY a.appointment_date, a.appointment_time
-        `;
-        const [appointments] = await db.promise().query(query);
+const details = `SELECT CAST(a.appointment_id AS CHAR) AS id, CONCAT('TK-', a.appointment_id) AS token,
+  p.patient_id AS patientId, p.full_name AS patientName, d.doctor_id AS doctorId, d.full_name AS doctorName,
+  d.specialization AS department, DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS date,
+  TIME_FORMAT(a.appointment_time, '%H:%i') AS time, a.status, a.reason AS notes,
+  a.appointment_type AS type, a.appointment_date=CURDATE() AS isToday
+  FROM appointments a LEFT JOIN patients p ON p.patient_id=a.patient_id LEFT JOIN doctors d ON d.doctor_id=a.doctor_id`;
 
-        res.status(200).json({
-            success: true,
-            status: 200,
-            message: "Appointments retrieved successfully",
-            data: appointments
-        });
-    } catch (err) {
-        console.error("Error fetching appointments:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to fetch appointments",
-            error: err.message
-        });
+const getAllAppointments = handler(async (req, res) => {
+  const filter = req.query.range === 'history' ? '<' : req.query.range === 'today' ? '=' : '>=';
+  const sort = filter === '<' ? 'DESC' : 'ASC';
+  const doctor = req.query.doctor ? doctorId(req.query.doctor) : null;
+  const [data] = await db.promise().query(details + ' WHERE a.appointment_date ' + filter +
+    ' CURDATE()' + (doctor ? ' AND a.doctor_id=?' : '') + ' ORDER BY a.appointment_date ' + sort + ', a.appointment_time', doctor ? [doctor] : []);
+  res.json({ success: true, status: 200, data });
+});
+
+const getAppointmentById = handler(async (req, res) => {
+  const [[data]] = await db.promise().query(details + ' WHERE a.appointment_id=?', [req.params.id]);
+  if (!data) throw new RequestError(404, 'Appointment not found');
+  res.json({ success: true, status: 200, data });
+});
+
+const getSlots = handler(async (req, res) => {
+  const { date, doctor_id, exclude } = req.query;
+  const data = await available(db.promise(), doctorId(doctor_id), date, validId(exclude) ? exclude : 0);
+  res.json({ success: true, data });
+});
+
+function saveAppointment(edit) {
+  return handler(async (req, res) => {
+    const { id } = req.params;
+    const { patient_id, doctor_id, date, time, notes, type = 'General' } = req.body;
+    const doctor = doctorId(doctor_id);
+    if (!validId(patient_id) || (edit && !validId(id)) || !/^\d\d:\d\d(:00)?$/.test(time) ||
+      !['General','Follow-up','Consultation','Emergency','Routine'].includes(type)) {
+      throw new RequestError(400, 'Invalid appointment details');
     }
+    const key = await transaction(async conn => {
+      // Lock the doctor before checking the slot. Concurrent bookings recheck after commit.
+      const times = await available(conn, doctor, date, edit ? id : 0, true);
+      if (!times.includes(time.slice(0,5))) throw new RequestError(409, 'Slot unavailable. Choose another time.');
+      const [patients] = await conn.query('SELECT patient_id FROM patients WHERE patient_id=? AND isactive=1 FOR UPDATE', [patient_id]);
+      if (!patients.length) throw new RequestError(404, 'Active patient not found');
+      const values = { patient_id, doctor_id: doctor, appointment_date: date, appointment_time: time, appointment_type: type, reason: notes || null };
+      if (edit) {
+        const [result] = await conn.query("UPDATE appointments SET ? WHERE appointment_id=? AND status IN ('Scheduled','Confirmed')", [values, id]);
+        if (!result.affectedRows) throw new RequestError(409, 'Appointment cannot be rescheduled');
+        return id;
+      }
+      const [result] = await conn.query('INSERT INTO appointments SET ?', [{ ...values, status: 'Scheduled' }]);
+      return result.insertId;
+    });
+    res.status(edit ? 200 : 201).json({ success: true, data: { id: String(key), token: 'TK-' + key } });
+  });
+}
+const createAppointment = saveAppointment(false);
+const updateAppointment = saveAppointment(true);
+
+const transitions = {
+  Confirmed: ['Scheduled'],
+  'Checked In': ['Scheduled','Confirmed'],
+  Waiting: ['Checked In'],
+  Completed: ['Waiting','Checked In'],
+  Cancelled: ['Scheduled','Confirmed','Waiting','Checked In'],
+  'No Show': ['Scheduled','Confirmed']
 };
-
-// Create a new appointment
-const createAppointment = async (req, res) => {
-    try {
-        const { patient_id, doctor_id, date, time, notes } = req.body;
-        
-        const query = "INSERT INTO appointments (patient_id, doctor_id, appointment_date, appointment_time, status, reason) VALUES (?, ?, ?, ?, 'Scheduled', ?)";
-        const [result] = await db.promise().query(query, [patient_id, doctor_id, date, time, notes]);
-
-        res.status(201).json({
-            success: true,
-            status: 201,
-            message: "Appointment booked successfully",
-            data: { id: result.insertId, token: `TK-${result.insertId}` }
-        });
-    } catch (err) {
-        console.error("Error creating appointment:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to book appointment",
-            error: err.message
-        });
-    }
-};
-
-// Update appointment status (Check-in, Complete, Cancel)
-const updateStatus = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { status } = req.body;
-
-        const [result] = await db.promise().query(
-            "UPDATE appointments SET status = ? WHERE appointment_id = ?",
-            [status, id]
-        );
-
-        if (result.affectedRows === 0) {
-            return res.status(404).json({
-                success: false,
-                status: 404,
-                message: "Appointment not found"
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            status: 200,
-            message: `Appointment status updated to ${status}`
-        });
-    } catch (err) {
-        console.error("Error updating appointment status:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to update status",
-            error: err.message
-        });
-    }
-};
+const updateStatus = handler(async (req, res) => {
+  const status = req.method === 'DELETE' ? 'Cancelled' : req.body.status;
+  if (!Object.hasOwn(transitions,status)) throw new RequestError(400, 'Invalid status');
+  const today = ['Checked In', 'Waiting', 'Completed'].includes(status);
+  const [result] = await db.promise().query(
+    'UPDATE appointments SET status=? WHERE appointment_id=? AND status IN (?)' +
+    (today ? ' AND appointment_date=CURDATE()' : status === 'No Show' ? ' AND appointment_date<=CURDATE()' : ''),
+    [status, req.params.id, transitions[status]]);
+  if (!result.affectedRows) throw new RequestError(409, 'Appointment status or date does not allow this change');
+  res.json({ success: true, message: 'Appointment updated' });
+});
 
 // Get Dashboard Stats for Receptionist
 const getDashboardStats = async (req, res) => {
@@ -106,11 +89,15 @@ const getDashboardStats = async (req, res) => {
                 (SELECT COUNT(*) FROM appointments WHERE DATE(appointment_date) = CURDATE() AND status = 'Checked In') as checkedIn,
                 (SELECT COUNT(*) FROM appointments WHERE DATE(appointment_date) = CURDATE() AND status = 'Waiting') as waiting,
                 (SELECT COUNT(*) FROM patients WHERE DATE(created_at) = CURDATE()) as newPatients,
-                (SELECT COUNT(*) FROM patients) as totalPatients,
-                (SELECT COUNT(*) FROM doctors) as totalDoctors,
-                (SELECT COALESCE(SUM(fees - COALESCE(discount, 0)), 0) FROM appointments WHERE status = 'Completed') as totalRevenue
+                (SELECT COUNT(*) FROM patients WHERE isactive=1) as totalPatients,
+                (SELECT COUNT(*) FROM doctors WHERE isactive=1 AND is_deleted=0) as totalDoctors,
+                (SELECT COALESCE(SUM(net_amount), 0) FROM billing WHERE isactive=1 AND payment_status='Paid') as totalRevenue
         `);
 
+        if (req.user.user_type === 'RECEPTIONIST') {
+            const { todayAppointments, checkedIn, waiting, newPatients } = stats[0];
+            return res.json({ success: true, data: { todayAppointments, checkedIn, waiting, newPatients } });
+        }
         const [deptStats] = await db.promise().query(`
             SELECT 
                 d.specialization as label,
@@ -140,131 +127,4 @@ const getDashboardStats = async (req, res) => {
     }
 };
 
-// Get a single appointment by ID
-const getAppointmentById = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const query = `
-            SELECT 
-                a.appointment_id as id,
-                CONCAT('TK-', a.appointment_id) as token,
-                p.patient_id as patientId,
-                p.full_name as patientName,
-                d.doctor_id as doctorId,
-                d.full_name as doctorName,
-                d.specialization as department,
-                DATE_FORMAT(a.appointment_date, '%Y-%m-%d') as date,
-                a.appointment_time as time,
-                a.status,
-                a.reason as notes
-            FROM appointments a
-            LEFT JOIN patients p ON a.patient_id = p.patient_id
-            LEFT JOIN doctors d ON a.doctor_id = d.doctor_id
-            WHERE a.appointment_id = ?
-        `;
-        const [appointments] = await db.promise().query(query, [id]);
-
-        if (appointments.length === 0) {
-            return res.status(404).json({
-                success: false,
-                status: 404,
-                message: "Appointment not found"
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            status: 200,
-            message: "Appointment details retrieved successfully",
-            data: appointments[0]
-        });
-    } catch (err) {
-        console.error("Error fetching appointment by ID:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to fetch appointment",
-            error: err.message
-        });
-    }
-};
-
-// Update an existing appointment
-const updateAppointment = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { patient_id, doctor_id, date, time, status, notes } = req.body;
-
-        const [result] = await db.promise().query(
-            "UPDATE appointments SET patient_id = COALESCE(?, patient_id), doctor_id = COALESCE(?, doctor_id), appointment_date = COALESCE(?, appointment_date), appointment_time = COALESCE(?, appointment_time), status = COALESCE(?, status), reason = COALESCE(?, reason) WHERE appointment_id = ?",
-            [patient_id, doctor_id, date, time, status, notes, id]
-        );
-
-        if (result.affectedRows === 0) {
-            return res.status(404).json({
-                success: false,
-                status: 404,
-                message: "Appointment not found"
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            status: 200,
-            message: "Appointment updated successfully"
-        });
-    } catch (err) {
-        console.error("Error updating appointment:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to update appointment",
-            error: err.message
-        });
-    }
-};
-
-// Delete an appointment
-const deleteAppointment = async (req, res) => {
-    try {
-        const { id } = req.params;
-
-        const [result] = await db.promise().query(
-            "DELETE FROM appointments WHERE appointment_id = ?",
-            [id]
-        );
-
-        if (result.affectedRows === 0) {
-            return res.status(404).json({
-                success: false,
-                status: 404,
-                message: "Appointment not found"
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            status: 200,
-            message: "Appointment deleted successfully"
-        });
-    } catch (err) {
-        console.error("Error deleting appointment:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to delete appointment",
-            error: err.message
-        });
-    }
-};
-
-module.exports = {
-    getAllAppointments,
-    createAppointment,
-    updateStatus,
-    getDashboardStats,
-    getAppointmentById,
-    updateAppointment,
-    deleteAppointment
-};
-
+module.exports = { getAllAppointments, getAppointmentById, getSlots, getDashboardStats, createAppointment, updateAppointment, updateStatus, deleteAppointment: updateStatus };

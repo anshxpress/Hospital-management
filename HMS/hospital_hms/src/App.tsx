@@ -22,7 +22,7 @@ import {
   LabLayout,         LabDashboard,
   HRLayout,          HRDashboard,
   InsuranceLayout,   InsuranceDashboard,
-  AdminIPDAdmissions,
+  AdminIPDAdmissions, AdminIPDDetails,
   AdminIPDAdmit,
   AdminIPDTreatments,
   AdminIPDServices,
@@ -99,6 +99,7 @@ export default function App() {
               <Route path="calendar"            element={<StarterPage />} />
               {/* IPD */}
               <Route path="/admin/ipd/admissions" element={<AdminIPDAdmissions />} />
+              <Route path="/admin/ipd/:id" element={<AdminIPDDetails />} />
               <Route path="/admin/ipd/admit" element={<AdminIPDAdmit />} />
               <Route path="/admin/ipd/treatments" element={<AdminIPDTreatments />} />
               <Route path="/admin/ipd/services" element={<AdminIPDServices />} />
@@ -188,24 +189,10 @@ export default function App() {
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard"       element={<ReceptionistDashboard />} />
 
-{/* //               <Route path="appointments"    element={<AppointmentList />} />
-//               <Route path="appointments/new"element={<BookAppointment />} />
-//               <Route path="patients"        element={<PatientList />} />
-//               <Route path="patients/create" element={<AddPatient />} />
-//               <Route path="checkin"         element={<CheckIn />} />
-// =======
-//               <Route path="appointments"    element={<StarterPage />} />
-//               <Route path="appointments/new"element={<StarterPage />} />
-//               <Route path="patients" element={<Patients />} />
-//               <Route path="patients/create" element={<CreatePatient />} />
-//               <Route path="patients/edit/:id" element={<CreatePatient />} />
-//               <Route path="checkin"         element={<StarterPage />} /> */}
-
               <Route path="appointments" element={<AppointmentList />} />
               <Route path="appointments/new" element={<BookAppointment />} />
               <Route path="appointments/edit/:id" element={<EditAppointment />} />
 
-                  {/* 🔥 MERGE BOTH */ }
               <Route path="patients" element={<PatientList />} />
               <Route path="patients/create" element={<AddPatient />} />
               <Route path="patients/edit/:id" element={<CreatePatient />} />
@@ -269,28 +256,12 @@ export default function App() {
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard"       element={<LabDashboard />} />
 
-
-{/* //               <Route path="tests"           element={<TestRequests />} />
-//               <Route path="results"         element={<TestResults />} />
-//               <Route path="results/new"     element={<AddResult />} />
-//               <Route path="/lab/tests/:testid" element={<TestRequestDetails />} />
-//               <Route path="/lab/patients"        element={<LabPatients />} />
-//               <Route path="/lab/patients/:patient_id" element={<PatientTestHistory />} />
-// =======
-//               <Route path="tests"           element={<StarterPage />} />
-//               <Route path="results"         element={<StarterPage />} />
-//               <Route path="results/new"     element={<StarterPage />} />
-//               <Route path="patients" element={<Patients />} /> */}
-
               <Route path="tests" element={<TestRequests />} />
               <Route path="results" element={<TestResults />} />
               <Route path="results/new" element={<AddResult />} />
               <Route path="tests/:testid" element={<TestRequestDetails />} />
-              <Route path="/lab/tests/:testid" element={<TestRequestDetails />} />
-//            <Route path="/lab/patients"        element={<LabPatients />} />
-//            <Route path="/lab/patients/:patient_id" element={<PatientTestHistory />} />
-              {/* MERGED */}
               <Route path="patients" element={<LabPatients />} />
+              <Route path="patients/:patient_id" element={<PatientTestHistory />} />
 
               <Route path="stock"           element={<StarterPage />} />
               <Route path="equipment"       element={<StarterPage />} />
@@ -334,6 +305,8 @@ export default function App() {
               <Route path="claims/:id"      element={<StarterPage />} />
               <Route path="providers"       element={<StarterPage />} />
               <Route path="patients" element={<Patients />} />
+              <Route path="patients/:id" element={<ViewPatient />} />
+              <Route path="patients/:id/insurance" element={<AddInsurance />} />
               <Route path="policies"        element={<StarterPage />} />
               <Route path="settlements"     element={<StarterPage />} />
               <Route path="invoices"        element={<StarterPage />} />

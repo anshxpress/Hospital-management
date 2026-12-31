@@ -1,20 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuthStore, ROLE_HOME, DEMO_CREDENTIALS } from '../../store'
-import type { Role } from '../../types'
-
-const demoRoles: { email: string; label: string; icon: string; color: string }[] = [
-  { email: 'admin@hbi.com', label: 'Admin', icon: 'ti-shield-check', color: 'primary' },
-  { email: 'doctor@hbi.com', label: 'Doctor', icon: 'ti-stethoscope', color: 'success' },
-  { email: 'patient@hbi.com', label: 'Patient', icon: 'ti-user-heart', color: 'info' },
-  { email: 'receptionist@hbi.com', label: 'Receptionist', icon: 'ti-headset', color: 'warning' },
-  { email: 'pharmacy@hbi.com', label: 'Pharmacy', icon: 'ti-pill', color: 'danger' },
-  { email: 'accountant@hbi.com', label: 'Accountant', icon: 'ti-calculator', color: 'secondary' },
-  { email: 'lab@hbi.com', label: 'Lab Tech', icon: 'ti-microscope', color: 'teal' },
-  { email: 'hr@hbi.com', label: 'HR Manager', icon: 'ti-users', color: 'indigo' },
-  { email: 'insurance@hbi.com', label: 'Insurance', icon: 'ti-shield-half', color: 'orange' },
-]
-
+import { useAuthStore, ROLE_HOME } from '../../store'
 export default function LoginPage() {
   const { login, isLoading, error, isAuthenticated, user, clearError } = useAuthStore()
   const navigate = useNavigate()
@@ -47,12 +33,6 @@ export default function LoginPage() {
     }
   }
 
-  const fillDemo = (demoEmail: string) => {
-    clearError(); setFieldErrors({})
-    setEmail(demoEmail)
-    setPassword(DEMO_CREDENTIALS[demoEmail].password)
-  }
-
   return (
     <div className="main-wrapper" style={{ minHeight: '100vh', background: '#f1f5f9' }}>
       <div className="d-flex align-items-center justify-content-center min-vh-100 p-3">
@@ -63,32 +43,7 @@ export default function LoginPage() {
             <div className="text-center mb-4">
               <img src="/assets/img/logo.svg" alt="Hashedbit Innovations" style={{ maxHeight: 44 }} />
               <h3 className="fw-bold mt-3 mb-1">Sign In</h3>
-              <p className="text-muted fs-14">Choose a role below or enter your credentials</p>
-            </div>
-
-            {/* Role grid */}
-            <div className="mb-4">
-              <p className="text-muted fw-semibold fs-12 text-uppercase letter-space mb-2">Quick Demo Login</p>
-              <div className="row g-2">
-                {demoRoles.map(r => (
-                  <div key={r.email} className="col-4">
-                    <button
-                      type="button"
-                      onClick={() => fillDemo(r.email)}
-                      className="btn btn-sm w-100 d-flex flex-column align-items-center py-2 gap-1 border"
-                      style={{
-                        background: email === r.email ? '#3b82f6' : '#fff',
-                        color: email === r.email ? '#fff' : '#374151',
-                        borderColor: email === r.email ? '#3b82f6' : '#e5e7eb',
-                        borderRadius: 10, fontSize: 11, transition: 'all .15s'
-                      }}
-                    >
-                      <i className={`ti ${r.icon} fs-18`}></i>
-                      {r.label}
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <p className="text-muted fs-14">Enter your email and password</p>
             </div>
 
             {error && (
@@ -113,7 +68,6 @@ export default function LoginPage() {
               <div className="mb-4">
                 <div className="d-flex justify-content-between mb-1">
                   <label className="form-label fw-medium fs-14 mb-0">Password <span className="text-danger">*</span></label>
-                  <a href="#" className="text-primary fs-13">Forgot?</a>
                 </div>
                 <div className="input-group">
                   <span className="input-group-text"><i className="ti ti-lock text-muted"></i></span>
@@ -135,19 +89,6 @@ export default function LoginPage() {
                 }
               </button>
             </form>
-
-            {/* Credentials hint */}
-            <div className="mt-4 p-3 bg-light rounded-3">
-              <p className="fw-semibold fs-12 mb-2 text-uppercase text-muted">Demo Credentials</p>
-              <div style={{ maxHeight: 180, overflowY: 'auto' }}>
-                {demoRoles.map(r => (
-                  <div key={r.email} className="d-flex justify-content-between align-items-center py-1 border-bottom">
-                    <span className="badge bg-soft-primary text-primary fs-11">{r.label}</span>
-                    <span className="font-monospace fs-11 text-muted">{DEMO_CREDENTIALS[r.email]?.password}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
 
           </div>
         </div>

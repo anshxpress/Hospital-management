@@ -1,7 +1,7 @@
-import axios from 'axios';
+import axios from '@/utils/axiosInstance'
 import { Doctor } from '../types';
 
-const API_URL = 'http://localhost:4000/api/admindoctors';
+const API_URL = '/api/admindoctors';
 
 export const doctorService = {
   getDoctors: async (): Promise<Doctor[]> => {

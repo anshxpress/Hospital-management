@@ -1,6 +1,6 @@
-import axios from 'axios';
+import axios from '@/utils/axiosInstance'
 
-const API_URL = 'http://localhost:4000/patients';
+const API_URL = '/patients';
 
 export const patientService = {
   getAllPatients: async () => {

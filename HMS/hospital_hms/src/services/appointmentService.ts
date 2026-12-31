@@ -1,13 +1,11 @@
-import axios from 'axios';
+import axios from '@/utils/axiosInstance'
 import { Appointment } from '../types';
 
-const API_URL = (import.meta as any).env.VITE_API_URL || 'http://localhost:4000/api';
+const API_URL = '/api'
 
 export interface CreateAppointmentDto {
-  patient_id?: string;
-  patientId?: string;
-  doctor_id?: string;
-  doctorId?: string;
+  patient_id: string;
+  doctor_id: string;
   date: string;
   time: string;
   type?: Appointment['type'];
@@ -15,9 +13,14 @@ export interface CreateAppointmentDto {
 }
 
 export const appointmentService = {
-  getAllAppointments: async (): Promise<{ data: Appointment[] }> => {
-    const response = await axios.get(`${API_URL}/appointments`);
+  getAllAppointments: async (range = "upcoming"): Promise<{ data: Appointment[] }> => {
+    const response = await axios.get(`${API_URL}/appointments`, { params: { range } });
     return response.data;
+  },
+
+  getSlots: async (doctor_id: string, date: string, exclude?: string): Promise<string[]> => {
+    const res = await axios.get('/api/appointments/slots', { params: { doctor_id, date, exclude } })
+    return res.data.data
   },
 
   getDashboardStats: async () => {
@@ -30,17 +33,17 @@ export const appointmentService = {
     return response.data;
   },
 
-  createAppointment: async (appointmentData: any): Promise<{ data: Appointment }> => {
+  createAppointment: async (appointmentData: CreateAppointmentDto): Promise<{ data: Pick<Appointment,'id' | 'token'> }> => {
     const response = await axios.post(`${API_URL}/appointments`, appointmentData);
     return response.data;
   },
 
-  updateAppointment: async (id: string, appointmentData: any): Promise<{ data: Appointment }> => {
+  updateAppointment: async (id: string, appointmentData: CreateAppointmentDto): Promise<{ data: Pick<Appointment,'id' | 'token'> }> => {
     const response = await axios.put(`${API_URL}/appointments/${id}`, appointmentData);
     return response.data;
   },
 
-  updateStatus: async (id: string, status: string): Promise<{ data: Appointment }> => {
+  updateStatus: async (id: string, status: Appointment['status']): Promise<{ success: true, message: string }> => {
     const response = await axios.patch(`${API_URL}/appointments/${id}/status`, { status });
     return response.data;
   },

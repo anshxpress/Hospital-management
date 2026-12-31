@@ -1,47 +1,76 @@
-import axios from "axios";
+import axios from 'axios'
+import type { User } from '../types'
 
-export const baseURL = import.meta.env.VITE_API_BASE_URL //|| "http://localhost:4000/";
+export const baseURL = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:4000' : '/')).replace(/\/+$/, '')
+const api = axios.create({ baseURL, withCredentials: true, timeout: 20000 })
 
-const axiosInstance = axios.create({
-  baseURL,
-  headers: {
-    "Content-Type": "application/json",
-  },
-  // timeout: 10000,
-});
+type Session = { accessToken: string, user: User }
+let session: Session | null = null
+let generation = 0
+let pending: Promise<void> | undefined
+let notify: (session: Session | null) => void = () => {}
 
-axiosInstance.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      config.headers["Authorization"] = `Bearer ${token}`;    
-    }
-    return config;
-  },
-  (error) => {
-    console.error("Request Error:", error);
-    return Promise.reject(error);
+export function bindSession(listener: typeof notify) {
+  notify = listener
+}
+
+export function setSession(next: Session | null) {
+  if (!next || localStorage.getItem('hms-session') !== String(next.user.id)) {
+    generation++
+    pending = undefined
+    for (const key of ['form', 'items', 'discount', 'tax']) localStorage.removeItem('invoice_draft_' + key)
   }
-);
+  session = next
+  if (next) localStorage.setItem('hms-session', next.user.id)
+  else localStorage.removeItem('hms-session')
+  notify(next)
+}
 
-axiosInstance.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.code === "ERR_CANCELED") {
-      console.log("Request canceled:", error.message);
-      return Promise.reject(error);
-    }
-
-    if (error.response?.status === 401) {
-      console.warn("Unauthorized: clearing token...");
-      localStorage.removeItem("token");
-      localStorage.removeItem("userType");
-      window.location.href = "/login";
-    }
-
-    console.error("Response Error:", error);
-    return Promise.reject(error);
+export async function restoreSession() {
+  const expected = localStorage.getItem('hms-session')
+  if (!expected) return
+  const version = generation
+  if (!pending) {
+    pending = api.get<{ data: Session }>('/auth/refresh').then(({ data }) => {
+      if (version !== generation) throw new Error('Session changed')
+      if (String(data.data.user.id) !== expected) throw new Error('Account changed')
+      setSession(data.data)
+    }).catch(error => {
+      if (version === generation) setSession(null)
+      throw error
+    }).finally(() => { if (version === generation) pending = undefined })
   }
-);
+  return pending
+}
 
-export default axiosInstance;
+api.interceptors.request.use(config => {
+  Object.assign(config, { sessionGeneration: generation })
+  if (session && localStorage.getItem('hms-session') !== String(session.user.id)) {
+    session = null
+    generation++
+    notify(null)
+    throw new Error('Account changed in another tab')
+  }
+  if (session && !config.url?.startsWith('/auth/')) config.headers.Authorization = 'Bearer ' + session.accessToken
+  return config
+})
+
+api.interceptors.response.use(response => response, async error => {
+  const config = error.config
+  if (config?.sessionGeneration !== generation) throw error
+  if (error.response?.status !== 401 || !config || config.url?.startsWith('/auth/') || !session) throw error
+  if (config._retried) {
+    setSession(null)
+    throw error
+  }
+  config._retried = true
+  const original = session.user.id
+  if (config.headers.Authorization === 'Bearer ' + session.accessToken) await restoreSession()
+  if (!session || session.user.id !== original || localStorage.getItem('hms-session') !== String(original)) {
+    setSession(null)
+    throw error
+  }
+  return api(config)
+})
+
+export default api

@@ -35,7 +35,7 @@ export default function AdminDashboard() {
     const fetchData = async () => {
       try {
         const [apptsRes, statsRes] = await Promise.all([
-          appointmentService.getAllAppointments(),
+          appointmentService.getAllAppointments('today'),
           appointmentService.getDashboardStats()
         ])
         
@@ -64,26 +64,16 @@ export default function AdminDashboard() {
   }, [])
 
   const stats = [
-    { label: 'Total Patients', value: String(statsData.totalPatients), icon: 'ti-user-heart', bg: 'bg-soft-primary', text: 'text-primary', trend: '+12.5%', up: true, path: '/admin/patients' },
-    { label: 'Total Doctors', value: String(statsData.totalDoctors), icon: 'ti-user-plus', bg: 'bg-soft-success', text: 'text-success', trend: '+3.2%', up: true, path: '/admin/doctors' },
-    { label: "Today's Appointments", value: String(statsData.todayAppointments), icon: 'ti-calendar-check', bg: 'bg-soft-warning', text: 'text-warning', trend: '+8.1%', up: true, path: '/admin/appointments' },
-    { label: 'Total Revenue', value: `$${statsData.totalRevenue?.toLocaleString() || '0'}`, icon: 'ti-coins', bg: 'bg-soft-danger', text: 'text-danger', trend: '+5.4%', up: true, path: '/admin/invoices' },
+    { label: 'Total Patients', value: String(statsData.totalPatients), icon: 'ti-user-heart', bg: 'bg-soft-primary', text: 'text-primary', path: '/admin/patients' },
+    { label: 'Total Doctors', value: String(statsData.totalDoctors), icon: 'ti-user-plus', bg: 'bg-soft-success', text: 'text-success', path: '/admin/doctors' },
+    { label: "Today's Appointments", value: String(statsData.todayAppointments), icon: 'ti-calendar-check', bg: 'bg-soft-warning', text: 'text-warning', path: '/admin/appointments' },
+    { label: 'Paid invoices', value: 'Rs. ' + Number(statsData.totalRevenue).toLocaleString('en-IN'), icon: 'ti-coins', bg: 'bg-soft-danger', text: 'text-danger', path: '/admin/invoices' },
   ]
-
-  // Map backend stats to UI bars
-  const departmentColors = ['bg-primary', 'bg-success', 'bg-warning', 'bg-danger', 'bg-info', 'bg-secondary']
-  const departments = statsData.departmentStats.slice(0, 5).map((d, i) => ({
-    label: d.label || 'Other',
-    value: d.value,
-    cls: departmentColors[i % departmentColors.length]
-  }))
 
   const quickStats = [
-    { label: 'Active Appointments', value: Math.min(100, Math.round((statsData.todayAppointments / 50) * 100)), cls: 'bg-primary' },
-    { label: 'Self Check-in Rate', value: 85, cls: 'bg-success' },
-    { label: 'Department Coverage', value: departments.length * 20, cls: 'bg-warning' },
-    { label: 'Patient Satisfaction', value: 94, cls: 'bg-info' },
-  ]
+    { label: 'Checked in', value: statsData.checkedIn, cls: 'bg-primary' },
+    { label: 'Waiting', value: statsData.waiting, cls: 'bg-warning' },
+  ].map(row => ({ ...row, percent: statsData.todayAppointments ? Math.round(100 * row.value / statsData.todayAppointments) : 0 }))
 
   return (
     <div className="content pb-0">
@@ -129,12 +119,7 @@ export default function AdminDashboard() {
                       <i className={`ti ${s.icon} fs-24 ${s.text}`}></i>
                     </div>
                   </div>
-                  <div className="mt-3 d-flex align-items-center">
-                    <span className={`badge ${s.up ? 'bg-soft-success text-success' : 'bg-soft-danger text-danger'} me-2`}>
-                      <i className={`ti ${s.up ? 'ti-trending-up' : 'ti-trending-down'} me-1`}></i>{s.trend}
-                    </span>
-                    <span className="text-muted fs-12">Growth</span>
-                  </div>
+
                 </div>
               </div>
             </Link>
@@ -147,7 +132,7 @@ export default function AdminDashboard() {
         <div className="col-xl-8 d-flex mb-4">
           <div className="card border-0 shadow-sm flex-fill">
             <div className="card-header bg-white border-0 d-flex justify-content-between align-items-center py-3">
-              <h5 className="card-title mb-0 fw-bold"><i className="ti ti-calendar-time me-2 text-primary"></i>Recent Appointments</h5>
+              <h5 className="card-title mb-0 fw-bold"><i className="ti ti-calendar-time me-2 text-primary"></i>Today's appointments</h5>
               <Link to="/admin/appointments" className="btn btn-sm btn-light border">View All Monitoring</Link>
             </div>
             <div className="card-body p-0">
@@ -186,16 +171,16 @@ export default function AdminDashboard() {
         
         <div className="col-xl-4 d-flex mb-4">
           <div className="card border-0 shadow-sm flex-fill">
-            <div className="card-header bg-white border-0 py-3"><h5 className="card-title mb-0 fw-bold">Hospital Performance</h5></div>
+            <div className="card-header bg-white border-0 py-3"><h5 className="card-title mb-0 fw-bold">Today's queue</h5></div>
             <div className="card-body">
               {quickStats.map((s, i) => (
                 <div key={i} className="mb-4">
                   <div className="d-flex align-items-center justify-content-between mb-2">
                     <p className="mb-0 fs-14 fw-medium text-dark">{s.label}</p>
-                    <span className="fw-bold fs-14">{s.value}%</span>
+                    <span className="fw-bold fs-14">{s.value} of {statsData.todayAppointments}</span>
                   </div>
                   <div className="progress rounded-pill" style={{ height: 6 }}>
-                    <div className={`progress-bar progress-bar-animated ${s.cls}`} style={{ width: `${s.value}%` }}></div>
+                    <div className={`progress-bar progress-bar-animated ${s.cls}`} style={{ width: `${s.percent}%` }}></div>
                   </div>
                 </div>
               ))}

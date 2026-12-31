@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
@@ -7,7 +7,6 @@ import * as Yup from "yup";
 export default function AddResult() {
 
   const navigate = useNavigate();
-  const API = "http://localhost:4000";
 
   const [tests, setTests] = useState<any[]>([]);
   const [selectedTest, setSelectedTest] = useState<any>(null);
@@ -22,7 +21,7 @@ export default function AddResult() {
   useEffect(() => {
     if (testid) {
         axios
-            .get(`${API}/labtest/gettest/${testid}`)
+            .get(`/labtest/gettest/${testid}`)
             .then((res) => {
                 setSelectedTest(res.data);
             })
@@ -33,7 +32,7 @@ export default function AddResult() {
   }, [testid]);
 
   const fetchPendingTests = async () => {
-    const res = await axios.get(`${API}/labtest/pendingtests`);
+    const res = await axios.get(`/labtest/pendingtests`);
     setTests(res.data);
   };
 
@@ -42,7 +41,7 @@ export default function AddResult() {
     performedby: Yup.string()
       .required("Technician name required"),
 
-    reportlink: Yup.string()
+    reportlink: Yup.string().matches(/^https?:\/\//i, "Enter a report URL")
       .required("Report link required"),
 
     reportdate: Yup.date()
@@ -74,7 +73,7 @@ export default function AddResult() {
                     <select
                     className="form-select"
                     onChange={(e) => {
-                        const test = tests.find(t => t.testid === e.target.value);
+                        const test = tests.find(t => String(t.testid) === e.target.value);
                         setSelectedTest(test);
                     }}
                     >
@@ -97,7 +96,7 @@ export default function AddResult() {
 
           {selectedTest && (
 
-            <Formik
+            <Formik key={selectedTest.testid}
 
               initialValues={{
                 testid: selectedTest.testid,
@@ -113,10 +112,9 @@ export default function AddResult() {
 
                 try {
 
-                  await axios.put(`${API}/labtest/updatelabtest`, {
+                  await axios.put(`/labtest/updatelabtest`, {
 
-                    ...selectedTest,
-                    ...values
+                    ...values, testid: selectedTest.testid
 
                   });
 

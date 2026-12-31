@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "react-router-dom";
 import { useState } from "react";
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 
 const AddInsurance = () => {
   const navigate = useNavigate();
@@ -23,12 +23,12 @@ const AddInsurance = () => {
 
   const handleSubmit = async () => {
     try {
-      await axios.post("http://localhost:4000/insurance/add", formData);
+      await axios.post("/insurance/add", formData);
 
       alert("Insurance Added Successfully ✅");
 
       // 🔥 redirect back to patient view page
-      navigate(`/admin/patients/${id}`);
+      navigate("..", { relative: "path" });
 
     } catch (err) {
       console.error(err);
@@ -90,7 +90,7 @@ const AddInsurance = () => {
 
           <button
             className="btn btn-secondary ms-2"
-            onClick={() => navigate("/admin/patients")}
+            onClick={() => navigate("..", { relative: "path" })}
           >
             Cancel
           </button>

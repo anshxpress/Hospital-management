@@ -6,18 +6,19 @@ import { Appointment } from '../../types'
 export default function AppointmentManagement() {
   const navigate = useNavigate()
   const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [history, setHistory] = useState(false)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('All')
   const [searchTerm, setSearchTerm] = useState('')
 
   useEffect(() => {
     fetchAppointments()
-  }, [])
+  }, [history])
 
   const fetchAppointments = async () => {
     setLoading(true)
     try {
-      const data = await appointmentService.getAllAppointments()
+      const data = await appointmentService.getAllAppointments(history ? 'history' : 'upcoming')
       const list = Array.isArray(data) ? data : (data.data || [])
       // Sort by ID ascending for a logical reference order
       const sortedList = [...list].sort((a, b) => Number(a.id) - Number(b.id))
@@ -34,19 +35,7 @@ export default function AppointmentManagement() {
       await appointmentService.updateStatus(id, newStatus)
       fetchAppointments()
     } catch (err) {
-      console.error('Error updating status:', err)
-    }
-  }
-
-  const handleDelete = async (id: string) => {
-    if (window.confirm('Are you sure you want to delete this appointment? This action cannot be undone.')) {
-      try {
-        await appointmentService.deleteAppointment(id)
-        fetchAppointments()
-      } catch (err) {
-        console.error('Error deleting appointment:', err)
-        alert('Failed to delete appointment')
-      }
+      alert((err as any).response?.data?.message || 'Could not update appointment')
     }
   }
 
@@ -73,6 +62,7 @@ export default function AppointmentManagement() {
 
   return (
     <div className="content pb-0">
+      <button className="btn btn-outline-primary mb-3" onClick={() => setHistory(!history)}>{history ? "Show upcoming appointments" : "View appointment history"}</button>
       <div className="d-md-flex d-block align-items-center justify-content-between page-breadcrumb mb-4">
         <div className="my-auto mb-2">
           <h2 className="mb-1 fw-bold text-dark">Appointment Management</h2>
@@ -193,7 +183,7 @@ export default function AppointmentManagement() {
                           <li><button className="dropdown-item rounded" onClick={() => handleStatusChange(a.id, 'Cancelled')}><i className="ti ti-x me-2 text-danger"></i>Cancel</button></li>
                           <li><hr className="dropdown-divider" /></li>
                           <li><Link className="dropdown-item rounded" to={`/admin/appointments/edit/${a.id}`}><i className="ti ti-edit me-2 text-primary"></i>Update Details</Link></li>
-                          <li><button className="dropdown-item rounded text-danger" onClick={() => handleDelete(a.id)}><i className="ti ti-trash me-2"></i>Revoke Appointment</button></li>
+                          {['Waiting', 'Checked In'].includes(a.status) && <li><button className="dropdown-item" onClick={() => handleStatusChange(a.id, 'Completed')}>Complete visit</button></li>}
                         </ul>
                       </div>
                     </td>

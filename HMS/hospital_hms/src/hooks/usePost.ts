@@ -1,6 +1,6 @@
 import { useState } from "react";
 import axiosInstance from "../utils/axiosInstance";
-import { toast } from "react-toastify";
+import { toast } from "react-hot-toast";
 
 const usePost = <T, B = any>(url: string) => {
   const [data, setData] = useState<T | null>(null);

@@ -4,7 +4,8 @@ const db = require("../config/db");
 const getAllDoctors = async (req, res) => {
     try {
         const [doctors] = await db.promise().query(`
-            SELECT d.*, dept.department_name 
+            SELECT d.*, dept.department_name,
+              (SELECT COUNT(DISTINCT a.patient_id) FROM appointments a WHERE a.doctor_id=d.doctor_id AND a.status='Completed') AS patient_count
             FROM doctors d 
             LEFT JOIN departments dept ON d.department_id = dept.department_id 
             WHERE d.is_deleted = 0
@@ -22,8 +23,8 @@ const getAllDoctors = async (req, res) => {
                 specialization: doc.specialization,
                 department: doc.department_name || doc.department_id?.toString() || 'General',
                 avatar: doc.profile_image || 'default-doctor.jpg',
-                rating: 5,
-                totalPatients: 100,
+                rating: 0,
+                totalPatients: doc.patient_count,
                 available: doc.isactive === 1 && doc.is_opd_available === 1,
                 email: doc.email,
                 phone: doc.phone_number,
@@ -58,7 +59,8 @@ const getDoctorById = async (req, res) => {
         const dbId = parseInt(id.replace(/^DOC-0*/i, ''), 10) || parseInt(id, 10) || id;
 
         const [rows] = await db.promise().query(`
-            SELECT d.*, dept.department_name 
+            SELECT d.*, dept.department_name,
+              (SELECT COUNT(DISTINCT a.patient_id) FROM appointments a WHERE a.doctor_id=d.doctor_id AND a.status='Completed') AS patient_count
             FROM doctors d 
             LEFT JOIN departments dept ON d.department_id = dept.department_id 
             WHERE d.doctor_id = ? AND d.is_deleted = 0
@@ -82,8 +84,8 @@ const getDoctorById = async (req, res) => {
             specialization: doc.specialization,
             department: doc.department_name || doc.department_id?.toString() || 'General',
             avatar: doc.profile_image || 'default-doctor.jpg',
-            rating: 5,
-            totalPatients: 100,
+            rating: 0,
+            totalPatients: doc.patient_count,
             available: doc.isactive === 1 && doc.is_opd_available === 1,
             email: doc.email,
             phone: doc.phone_number,
@@ -120,9 +122,13 @@ const createDoctor = async (req, res) => {
         const licenseNumber = doctorData.licenseNumber ||
             `LIC-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
 
-        let departmentId = 1; // Default
+        let departmentId = null;
         if (doctorData.department) {
             const [deptRows] = await connection.query("SELECT department_id FROM departments WHERE department_name = ?", [doctorData.department]);
+            if (!deptRows.length) {
+                await connection.rollback();
+                return res.status(400).json({ message: 'Unknown department' });
+            }
             if (deptRows.length > 0) {
                 departmentId = deptRows[0].department_id;
             }
@@ -137,6 +143,7 @@ const createDoctor = async (req, res) => {
             qualification: doctorData.degree || 'MD',
             profile_image: doctorData.avatar || null,
             department_id: departmentId,
+            is_opd_available: doctorData.available === false ? 0 : 1,
             license_number: licenseNumber
         };
 
@@ -198,7 +205,7 @@ const updateDoctor = async (req, res) => {
         if (updateData.experience) dbData.experience_years = updateData.experience;
         if (updateData.degree) dbData.qualification = updateData.degree;
         if (updateData.avatar) dbData.profile_image = updateData.avatar;
-        if (updateData.available !== undefined) dbData.isactive = updateData.available ? 1 : 0;
+        if (updateData.available !== undefined) dbData.is_opd_available = updateData.available ? 1 : 0;
 
         if (updateData.department) {
             const [deptRows] = await connection.query("SELECT department_id FROM departments WHERE department_name = ?", [updateData.department]);

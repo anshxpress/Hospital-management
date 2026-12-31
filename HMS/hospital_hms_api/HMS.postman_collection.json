@@ -1,0 +1,409 @@
+{
+  "info": {
+    "name": "HMS Phase 1 checks",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000"
+    },
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "doctorId",
+      "value": "1"
+    },
+    {
+      "key": "patientId",
+      "value": "1"
+    },
+    {
+      "key": "roomId",
+      "value": "1"
+    },
+    {
+      "key": "date",
+      "value": "2099-01-05"
+    }
+  ],
+  "item": [
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"usernameOrEmail\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))",
+              "if (pm.response.code === 200) pm.collectionVariables.set(\"accessToken\", pm.response.json().data.accessToken)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Session refresh",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/auth/refresh",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))",
+              "if (pm.response.code === 200) pm.collectionVariables.set(\"accessToken\", pm.response.json().data.accessToken)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Patients",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/patients",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Doctors",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/doctors",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Outpatient schedules",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/schedules",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Available times",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/appointments/slots?doctor_id={{doctorId}}&date={{date}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Appointments today",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/appointments?range=today",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Appointment history",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/appointments?range=history",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admissions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/ipd/list",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Discharges",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/ipd/discharges",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Available beds",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/ipd/available-beds/{{roomId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lab queue",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/lab/pendingtests",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invoices",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/billing",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Charges ready for billing",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/billing/sources/{{patientId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Logout",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected success\", () => pm.expect(pm.response.code).to.eql(200))",
+              "pm.collectionVariables.unset(\"accessToken\")"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

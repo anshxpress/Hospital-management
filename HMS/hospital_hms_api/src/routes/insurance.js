@@ -2,18 +2,20 @@ const express = require("express");
 const router = express.Router();
 const db = require("../config/db");
 
-// ADD INSURANCE
-router.post("/add", async (req, res) => {
+const { requirePatient } = require('../controllers/patientController');
+router.post("/add", requirePatient, async (req, res) => {
   try {
     const {
       patient_id,
       provider_name,
       policy_number,
       coverage_amount,
-      expiry_date,
-      created_by
+      expiry_date
     } = req.body;
 
+    if (!provider_name || !policy_number || !expiry_date || !require('../utils/transaction').money(coverage_amount)) {
+      return res.status(400).json({ message: 'Invalid insurance information' });
+    }
     const [result] = await db.promise().query(`
       INSERT INTO patient_insurance
       (patient_id, provider_name, policy_number, coverage_amount, expiry_date, created_by)
@@ -24,7 +26,7 @@ router.post("/add", async (req, res) => {
       policy_number,
       coverage_amount,
       expiry_date,
-      created_by
+      req.user.user_id
     ]);
 
     res.status(201).json(result);
@@ -35,7 +37,7 @@ router.post("/add", async (req, res) => {
 });
 
 // GET BY PATIENT ID
-router.get("/patient/:id", async (req, res) => {
+router.get("/patient/:id", requirePatient, async (req, res) => {
   try {
     const [rows] = await db.promise().query(
       "SELECT * FROM patient_insurance WHERE patient_id = ?",

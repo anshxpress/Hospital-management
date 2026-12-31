@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Doctor } from '../../types'
 import { doctorService } from '../../services/doctorService'
 
-const DEPARTMENTS = ['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics', 'General Medicine', 'Oncology', 'Radiology', 'Dermatology', 'ENT', 'Psychiatry']
+import api from '@/utils/axiosInstance'
 const SPECIALIZATIONS = ['Cardiologist', 'Neurologist', 'Orthopedician', 'Pediatrician', 'General Physician', 'Oncologist', 'Radiologist', 'Dermatologist', 'ENT Specialist', 'Psychiatrist']
 
 const emptyForm = {
@@ -51,6 +51,11 @@ function Toast({ message, type, onClose }: { message: string; type: 'success' | 
 }
 
 export default function DoctorManagement() {
+  const [departments, setDepartments] = useState<string[]>([])
+  useEffect(() => {
+    api.get('/api/departments').then(res => setDepartments(res.data.data.map((d: {department_name:string}) => d.department_name)))
+      .catch(() => setDepartments([]))
+  }, [])
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -275,7 +280,7 @@ export default function DoctorManagement() {
             <div className="col-md-4">
               <select className="form-select" value={filterDept} onChange={e => setFilterDept(e.target.value)}>
                 <option>All Departments</option>
-                {DEPARTMENTS.map(d => <option key={d}>{d}</option>)}
+                {departments.map(d => <option key={d}>{d}</option>)}
               </select>
             </div>
             <div className="col-md-3 text-md-end">
@@ -353,7 +358,7 @@ export default function DoctorManagement() {
                     {Array.from({ length: 5 }).map((_, i) => (
                       <i key={i} className={`ti ti-star${i < doc.rating ? '-filled text-warning' : ' text-muted'} fs-14`}></i>
                     ))}
-                    <span className="ms-2 fs-13 text-muted">({doc.rating}.0)</span>
+                    <span className="ms-2 fs-13 text-muted">{doc.rating ? doc.rating + '.0' : 'Unrated'}</span>
                   </div>
 
                   <div className="d-grid gap-2">
@@ -392,7 +397,7 @@ export default function DoctorManagement() {
               </div>
               <form onSubmit={handleAdd}>
                 <div className="modal-body">
-                  <DoctorFormFields form={form} setForm={setForm}
+                  <DoctorFormFields departments={departments} form={form} setForm={setForm}
                     certInput={certInput} setCertInput={setCertInput} addCert={addCert} removeCert={removeCert}
                     awardInput={awardInput} setAwardInput={setAwardInput} addAward={addAward} removeAward={removeAward}
                   />
@@ -420,7 +425,7 @@ export default function DoctorManagement() {
               </div>
               <form onSubmit={handleEdit}>
                 <div className="modal-body">
-                  <DoctorFormFields form={form} setForm={setForm}
+                  <DoctorFormFields departments={departments} form={form} setForm={setForm}
                     certInput={certInput} setCertInput={setCertInput} addCert={addCert} removeCert={removeCert}
                     awardInput={awardInput} setAwardInput={setAwardInput} addAward={addAward} removeAward={removeAward}
                   />
@@ -479,10 +484,12 @@ export default function DoctorManagement() {
 
 // ===== Shared form fields component =====
 function DoctorFormFields({
+  departments,
   form, setForm,
   certInput, setCertInput, addCert, removeCert,
   awardInput, setAwardInput, addAward, removeAward,
 }: {
+  departments: string[]
   form: DoctorForm
   setForm: React.Dispatch<React.SetStateAction<DoctorForm>>
   certInput: string
@@ -523,9 +530,9 @@ function DoctorFormFields({
       </div>
       <div className="col-md-6">
         <label className="form-label fw-medium">Department</label>
-        <select name="department" className="form-select" value={form.department} onChange={handleChange}>
+        <select name="department" required className="form-select" value={form.department} onChange={handleChange}>
           <option value="">Select Department</option>
-          {['Cardiology','Neurology','Orthopedics','Pediatrics','General Medicine','Oncology','Radiology','Dermatology','ENT','Psychiatry'].map(d => <option key={d}>{d}</option>)}
+          {departments.map(d => <option key={d}>{d}</option>)}
         </select>
       </div>
       <div className="col-md-6">

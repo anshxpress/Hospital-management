@@ -8,7 +8,6 @@ export default function AddPatient() {
     name: '',
     email: '',
     phone: '',
-    password: 'password123' // default for now
   })
   const [loading, setLoading] = useState(false)
 

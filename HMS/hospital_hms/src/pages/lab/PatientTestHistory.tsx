@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 import { useParams, Link } from "react-router-dom";
 
 export default function PatientTestHistory() {
@@ -7,7 +7,6 @@ export default function PatientTestHistory() {
   const { patient_id } = useParams();
   const [tests, setTests] = useState<any[]>([]);
 
-  const API = "http://localhost:4000";
 
   useEffect(() => {
     fetchHistory();
@@ -17,7 +16,7 @@ export default function PatientTestHistory() {
 
     try {
 
-      const res = await axios.get(`${API}/labtest/patienthistory/${patient_id}`);
+      const res = await axios.get(`/labtest/patienthistory/${patient_id}`);
 
       setTests(res.data);
 

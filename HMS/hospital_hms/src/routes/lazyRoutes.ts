@@ -30,6 +30,7 @@ export const AdminLayout         = lazy(() => import(/* webpackChunkName:"admin"
 export const AdminDashboard      = lazy(() => import(/* webpackChunkName:"admin"  */ '../pages/admin/AdminDashboard'))
 export const AdminDoctors          = lazy(() => import(/* webpackChunkName:"admin" */ '@/pages/admin/DoctorManagement'))
 export const AdminDoctorProfile    = lazy(() => import(/* webpackChunkName:"admin" */ '@/pages/admin/DoctorProfile'))
+export const AdminIPDDetails = lazy(() => import('@/pages/admin/ipd/AdmissionDetails'))
 export const AdminIPDAdmissions    = lazy(() => import(/* webpackChunkName:"admin" */ '@/pages/admin/ipd/Admissions'))
 export const AdminIPDAdmit         = lazy(() => import(/* webpackChunkName:"admin" */ '@/pages/admin/ipd/AdmitPatient'))
 export const AdminIPDTreatments    = lazy(() => import(/* webpackChunkName:"admin" */ '@/pages/admin/ipd/Treatments'))

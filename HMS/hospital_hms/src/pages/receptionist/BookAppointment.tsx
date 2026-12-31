@@ -8,15 +8,18 @@ import { Doctor, Patient } from '../../types'
 export default function BookAppointment() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const root = location.pathname.startsWith('/admin/') ? '/admin' : '/receptionist'
+  const [slots, setSlots] = useState<string[]>([])
+  const [slotMessage, setSlotMessage] = useState('Select a doctor and date')
   const isEdit = !!id
 
   const [patients, setPatients] = useState<Patient[]>([])
   const [doctors, setDoctors] = useState<Doctor[]>([])
   const [formData, setFormData] = useState({
-    patient_id: '',
+    patient_id: new URLSearchParams(location.search).get('patient') || '',
     doctor_id: '',
     date: new Date().toISOString().split('T')[0],
-    time: '09:00',
+    time: '',
     type: 'General' as any,
     notes: ''
   })
@@ -37,11 +40,11 @@ export default function BookAppointment() {
           const appointmentRes = await appointmentService.getAppointmentById(id)
           const appt = appointmentRes.data
           setFormData({
-            patient_id: appt.patientId,
-            doctor_id: appt.doctorId,
+            patient_id: String(appt.patientId),
+            doctor_id: String(appt.doctorId),
             date: appt.date,
             time: appt.time,
-            type: appt.type,
+            type: appt.type || 'General',
             notes: appt.notes || ''
           })
         }
@@ -53,6 +56,24 @@ export default function BookAppointment() {
     }
     loadData()
   }, [id, isEdit])
+
+  useEffect(() => {
+    let stale = false
+    setSlots([])
+    if (!formData.doctor_id || !formData.date) {
+      setSlotMessage('Select a doctor and date')
+      return
+    }
+    setSlotMessage('Loading times…')
+    appointmentService.getSlots(formData.doctor_id, formData.date, id)
+      .then(times => {
+        if (stale) return
+        setSlots(times)
+        setSlotMessage(times.length ? 'Choose time' : 'No available slots')
+      })
+      .catch(() => { if (!stale) setSlotMessage('Unable to load slots') })
+    return () => { stale = true }
+  }, [formData.doctor_id, formData.date, id])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -66,10 +87,10 @@ export default function BookAppointment() {
       } else {
         await appointmentService.createAppointment(formData)
       }
-      navigate('/receptionist/appointments')
+      navigate(root + '/appointments')
     } catch (err) {
       console.error('Error saving appointment:', err)
-      alert('Failed to save appointment')
+      alert((err as any).response?.data?.message || 'Failed to save appointment')
     } finally {
       setLoading(false)
     }
@@ -91,8 +112,8 @@ export default function BookAppointment() {
         <div className="my-auto mb-2">
           <h2 className="mb-1 fw-bold">{isEdit ? 'Edit' : 'Book New'} Appointment</h2>
           <nav><ol className="breadcrumb mb-0">
-            <li className="breadcrumb-item"><Link to="/receptionist/dashboard"><i className="ti ti-smart-home"></i></Link></li>
-            <li className="breadcrumb-item"><Link to="/receptionist/appointments">Appointments</Link></li>
+            <li className="breadcrumb-item"><Link to={root + "/dashboard"}><i className="ti ti-smart-home"></i></Link></li>
+            <li className="breadcrumb-item"><Link to={root + "/appointments"}>Appointments</Link></li>
             <li className="breadcrumb-item active">{isEdit ? 'Edit' : 'New'} Booking</li>
           </ol></nav>
         </div>
@@ -123,7 +144,7 @@ export default function BookAppointment() {
                     </select>
                     {!isEdit && (
                       <div className="mt-2">
-                        <Link to="/receptionist/patients/create" className="text-primary fs-13 fw-medium">
+                        <Link to={root + "/patients/create"} className="text-primary fs-13 fw-medium">
                           <i className="ti ti-user-plus me-1"></i>Or register a new patient
                         </Link>
                       </div>
@@ -137,11 +158,11 @@ export default function BookAppointment() {
                       className="form-select border-2" 
                       required
                       value={formData.doctor_id}
-                      onChange={(e) => setFormData({...formData, doctor_id: e.target.value})}
+                      onChange={(e) => setFormData({...formData, doctor_id: e.target.value, time: ""})}
                     >
                       <option value="">-- Choose Doctor --</option>
                       {doctors.map(d => (
-                        <option key={d.id} value={d.id}>{d.name} ({d.specialization})</option>
+                        <option key={d.id} value={String(Number(d.id.replace(/^DOC-/, '')))} disabled={!d.available}>{d.name} ({d.specialization})</option>
                       ))}
                     </select>
                   </div>
@@ -155,18 +176,16 @@ export default function BookAppointment() {
                       required
                       min={new Date().toISOString().split('T')[0]}
                       value={formData.date}
-                      onChange={(e) => setFormData({...formData, date: e.target.value})}
+                      onChange={(e) => setFormData({...formData, date: e.target.value, time: ""})}
                     />
                   </div>
                   <div className="col-md-6">
                     <label className="form-label fw-bold"><i className="ti ti-clock me-1 text-primary"></i>Preferred Time</label>
-                    <input 
-                      type="time" 
-                      className="form-control border-2" 
-                      required
-                      value={formData.time}
-                      onChange={(e) => setFormData({...formData, time: e.target.value})}
-                    />
+                    <select className="form-select border-2" required value={formData.time}
+                      onChange={e => setFormData({ ...formData, time: e.target.value })}>
+                      <option value="">{slotMessage}</option>
+                      {slots.map(slot => <option key={slot}>{slot}</option>)}
+                    </select>
                   </div>
 
                   {/* Appointment Type */}

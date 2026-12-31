@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 import RoleLayout from "./RoleLayout";
 
 export default function LabLayout() {
 
   const [badgeCount, setBadgeCount] = useState(0);
 
-  const API = "http://localhost:4000";
 
   useEffect(() => {
     fetchCounts();
@@ -16,7 +15,7 @@ export default function LabLayout() {
 
     try {
 
-      const res = await axios.get(`${API}/labtest/dashboarddata`);
+      const res = await axios.get(`/labtest/dashboarddata`);
 
       const pending = res.data.stats.pending || 0;
       const active = res.data.stats.active || 0;

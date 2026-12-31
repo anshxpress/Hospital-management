@@ -1,3 +1,4 @@
+import type { Appointment } from '@/types'
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '../../store'
@@ -11,7 +12,7 @@ export default function ReceptionistDashboard() {
     waiting: 0,
     newPatients: 0
   })
-  const [queue, setQueue] = useState<any[]>([])
+  const [queue, setQueue] = useState<Appointment[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -22,11 +23,11 @@ export default function ReceptionistDashboard() {
     try {
       const [statsRes, queueRes] = await Promise.all([
         appointmentService.getDashboardStats(),
-        appointmentService.getAllAppointments()
+        appointmentService.getAllAppointments('today')
       ])
       setStats(statsRes.data || { todayAppointments: 0, checkedIn: 0, waiting: 0, newPatients: 0 })
       // Take only the first 5 for the dashboard queue
-      setQueue((queueRes.data || []).slice(0, 5))
+      setQueue((queueRes.data || []).filter((a: any) => ['Checked In','Waiting'].includes(a.status)).slice(0, 5))
     } catch (err) {
       console.error('Error fetching dashboard data:', err)
     } finally {
@@ -101,7 +102,7 @@ export default function ReceptionistDashboard() {
                       const cls=q.status==='Checked In'?'bg-soft-success text-success':q.status==='Waiting'?'bg-soft-warning text-warning':'bg-soft-primary text-primary'
                       return <tr key={i}>
                         <td><span className="badge bg-primary">{q.token}</span></td>
-                        <td className="fw-medium">{q.patient}</td><td>{q.doctor}</td><td>{q.time}</td>
+                        <td className="fw-medium">{q.patientName}</td><td>{q.doctorName}</td><td>{q.time}</td>
                         <td><span className={`badge ${cls}`}>{q.status}</span></td>
                         <td><div className="d-flex gap-1">
                           <Link to="/receptionist/appointments" className="btn btn-sm btn-soft-primary"><i className="ti ti-eye"></i></Link>

@@ -1,32 +1,15 @@
-const fs = require("fs");
-const path = require("path");
+const { RequestError } = require('../utils/transaction');
 
-const errorHandler = (err, req, res, next) => {
-  const logsDir = path.join(__dirname, "../logs");
-  const logFile = path.join(logsDir, "error.log");
-
-  if (!fs.existsSync(logsDir)) {
-    fs.mkdirSync(logsDir);
-  }
-
-  const logMessage = `
-Time: ${new Date().toISOString()}
-Method: ${req.method}
-URL: ${req.originalUrl}
-Error: ${err.message}
-----------------------------------------
-`;
-
-  try {
-    fs.appendFileSync(logFile, logMessage);
-  } catch (e) {
-    // silent fail on log write
-  }
-
-  res.status(err.statusCode || 500).json({
-    success: false,
-    message: err.message || "Internal Server Error",
+module.exports = function errorHandler(error, req, res, next) {
+  if (res.headersSent) return next(error);
+  const status = error instanceof RequestError ? error.statusCode :
+    error.type === 'entity.parse.failed' ? 400 :
+    error.type === 'entity.too.large' ? 413 :
+    error.code === 'ER_DUP_ENTRY' ? 409 : 500;
+  if (status === 500) console.error('Request failed', req.method, req.route?.path, error.code || error.name);
+  res.status(status).json({
+    message: error instanceof RequestError ? error.message :
+      status === 409 ? 'Duplicate record' : status === 413 ? 'Request too large' :
+        status === 400 ? 'Invalid JSON' : 'Internal server error'
   });
 };
-
-module.exports = errorHandler;

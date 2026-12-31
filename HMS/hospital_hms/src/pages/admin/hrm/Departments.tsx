@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import axios from "axios"
+import axios from '@/utils/axiosInstance'
 import { useNavigate } from "react-router-dom"
 import toast from "react-hot-toast"
 
@@ -17,7 +17,6 @@ interface Department {
   isactive: number
 }
 
-const API = "http://localhost:4000"
 
 export default function Departments() {
 
@@ -45,7 +44,7 @@ export default function Departments() {
   }, [])
 
   const fetchDepartments = async () => {
-    const res = await axios.get(`${API}/api/departments`)
+    const res = await axios.get(`/api/departments`)
     const data = Array.isArray(res.data) ? res.data : res.data.data
     setDepartments(data)
   }
@@ -56,7 +55,7 @@ export default function Departments() {
 
 const addDepartment = async () => {
   try {
-    await axios.post(`${API}/api/departments`, {
+    await axios.post(`/api/departments`, {
       ...form,
       created_by: 1
     })
@@ -72,7 +71,7 @@ const addDepartment = async () => {
 
 const updateDepartment = async () => {
   try {
-    await axios.put(`${API}/api/departments/${editingId}`, {
+    await axios.put(`/api/departments/${editingId}`, {
       ...form,
       updated_by: 1
     })
@@ -90,7 +89,7 @@ const deleteDepartment = async (id: number) => {
   if (!window.confirm("Delete this department?")) return
 
   try {
-    await axios.delete(`${API}/api/departments/${id}`)
+    await axios.delete(`/api/departments/${id}`)
     toast.success("Department deleted successfully ✅", {duration: 3000})
     fetchDepartments()
   } catch (err) {

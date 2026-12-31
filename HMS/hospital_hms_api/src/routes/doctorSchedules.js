@@ -78,6 +78,20 @@ router.get("/:id", async (req, res) => {
     }
 });
 
+router.use((req, res, next) => {
+    if (!['POST', 'PUT'].includes(req.method)) return next();
+    const { start_time, end_time, slot_duration, break_start, break_end, day_of_week } = req.body;
+    const clock = value => /^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(value);
+    if (!['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].includes(day_of_week) ||
+        !clock(start_time) || !clock(end_time) || start_time >= end_time ||
+        !Number.isInteger(Number(slot_duration)) || slot_duration < 1 || slot_duration > 1440 ||
+        ((break_start || break_end) && (!clock(break_start) || !clock(break_end) ||
+          break_start < start_time || break_start >= break_end || break_end > end_time))) {
+        return res.status(400).json({ message: 'Invalid working hours, break or duration' });
+    }
+    next();
+});
+
 // CREATE
 router.post("/", async (req, res) => {
     try {

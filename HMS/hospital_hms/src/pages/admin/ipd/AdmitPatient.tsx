@@ -1,12 +1,11 @@
 import { Link, useNavigate } from "react-router-dom"
 import { useEffect, useState } from "react"
-import axios from "axios"
+import axios from '@/utils/axiosInstance'
 
 export default function AdmitPatient() {
 
   const navigate = useNavigate()
 
-  const API = "http://localhost:4000";
 
   const [wards, setWards] = useState<any[]>([])
   const [rooms, setRooms] = useState<any[]>([])
@@ -34,14 +33,16 @@ export default function AdmitPatient() {
 
 const fetchInitialData = async () => {
   try {
-    const wardsRes = await axios.get(`${API}/api/ipd/wards`)
+    const patientRes = await axios.get('/api/patients')
+    setPatients(patientRes.data.data)
+    const wardsRes = await axios.get(`/api/ipd/wards`)
     const wardsData = Array.isArray(wardsRes.data)
       ? wardsRes.data
       : wardsRes.data.data
 
     setWards(wardsData || [])
 
-    const doctorsRes = await axios.get(`${API}/api/ipd/ipd-doctors`)
+    const doctorsRes = await axios.get(`/api/ipd/ipd-doctors`)
     const doctorsData = Array.isArray(doctorsRes.data)
       ? doctorsRes.data
       : doctorsRes.data.data
@@ -52,7 +53,7 @@ const fetchInitialData = async () => {
   }
 }
 
-  const handleWardChange = async (e) => {
+  const handleWardChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
         const ward_id = e.target.value
 
         setForm(prev => ({
@@ -62,10 +63,12 @@ const fetchInitialData = async () => {
             bed_id: ""
         }))
 
+        setRooms([])
+        setBeds([])
         if (!ward_id) return
 
         try {
-            const res = await axios.get(`${API}/api/ipd/rooms/${ward_id}`)
+            const res = await axios.get(`/api/ipd/rooms/${ward_id}`)
 
             const roomsData = Array.isArray(res.data)
             ? res.data
@@ -77,14 +80,15 @@ const fetchInitialData = async () => {
         }
     }
 
-  const handleRoomChange = async (e) => {
+  const handleRoomChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     const room_id = e.target.value
 
     setForm(prev => ({ ...prev, room_id, bed_id: "" }))
 
+    setBeds([])
     if (!room_id) return
 
-    const res = await axios.get(`${API}/api/ipd/available-beds/${room_id}`)
+    const res = await axios.get(`/api/ipd/available-beds/${room_id}`)
 
     const bedsData = Array.isArray(res.data)
     ? res.data
@@ -93,11 +97,11 @@ const fetchInitialData = async () => {
     setBeds(bedsData || [])
   }
 
-  const handleChange = (e) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value })
   }
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
 
     e.preventDefault()
 
@@ -111,7 +115,7 @@ const fetchInitialData = async () => {
 
     } catch (err) {
       console.error(err)
-      alert("Error admitting patient")
+      alert((err as any).response?.data?.message || "Error admitting patient")
     }
   }
 
@@ -152,14 +156,14 @@ const fetchInitialData = async () => {
                 <div className="row">
 
                   <div className="col-md-6 mb-3">
-                    <label className="form-label">Patient ID</label>
-                    <input
-                      type="number"
-                      name="patient_id"
-                      className="form-control"
-                      onChange={handleChange}
-                      required
-                    />
+                    <label className="form-label">Patient</label>
+                    <input type="search" className="form-control mb-1" placeholder="Search by name, ID or phone"
+                      value={patientQuery} onChange={e => { setPatientQuery(e.target.value); setForm({ ...form, patient_id: '' }) }} />
+                    <select required name="patient_id" className="form-select" value={form.patient_id} onChange={handleChange}>
+                      <option value="">Select a patient</option>
+                      {patients.filter(row => [row.name,row.phone,row.id].some(value => String(value).toLowerCase().includes(patientQuery.toLowerCase())))
+                        .map(row => <option key={row.id} value={row.id}>#{row.id} · {row.name} · {row.phone}</option>)}
+                    </select>
                   </div>
 
                   <div className="col-md-6 mb-3">
@@ -208,7 +212,7 @@ const fetchInitialData = async () => {
                     <textarea
                       name="reason"
                       className="form-control"
-                      rows="2"
+                      rows={2}
                       onChange={handleChange}
                     />
                   </div>
@@ -264,7 +268,7 @@ const fetchInitialData = async () => {
                     <label className="form-label">Bed</label>
                     <select
                       className="form-control"
-                      name="bed_id"
+                      name="bed_id" value={form.bed_id}
                       onChange={handleChange}
                       disabled={!form.room_id}
                       required

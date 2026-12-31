@@ -8,6 +8,7 @@ router.get("/list", ipdController.getAdmissions);
 router.post("/add-treatment", ipdController.addTreatment);
 router.post("/add-service", ipdController.addService);
 
+router.get("/discharges", ipdController.getDischarges);
 router.post("/discharge", ipdController.dischargePatient);
 
 router.get("/wards", ipdController.getWards);

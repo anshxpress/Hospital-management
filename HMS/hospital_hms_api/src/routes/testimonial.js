@@ -264,6 +264,10 @@ router.patch("/update-subscription/:testimonial_id", async (req, res) => {
     const fields = [];
     const values = [];
 
+    const permitted = new Set(['author_name', 'author_company', 'author_designation', 'author_image', 'title', 'message', 'rating', 'display_order', 'isactive']);
+    if (Object.keys(updates).some(key => !permitted.has(key))) {
+      return res.status(400).json({ message: 'Unknown testimonial field' });
+    }
     Object.keys(updates).forEach((key) => {
       fields.push(`${key} = ?`);
       values.push(updates[key]);

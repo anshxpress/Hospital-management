@@ -61,59 +61,32 @@ router.get('/dashboarddata', async (req, res) => {
   }
 });
 
-//http://localhost:4000/labtest/updatelabtest
-router.put('/updatelabtest', async (req, res) => {
-  try {
-    const {
-      patient_id,
-      patientname,
-      testname,
-      testdate,
-      testtime,
-      reportlink,
-      referredby,
-      performedby,
-      reportdate,
-      collectiondate,
-      testid
-    } = req.body;
+const { handler, RequestError, validId } = require('../utils/transaction');
 
-    await pool.query(`
-      UPDATE labtest
-      SET
-        patient_id = ?,
-        patientname = ?,
-        testname = ?,
-        testdate = ?,
-        testtime = ?,
-        teststatus = 2,
-        reportlink = ?,
-        referredby = ?,
-        performedby = ?,
-        reportdate = ?,
-        collectiondate = ?
-      WHERE testid = ?
-    `,
-      [
-        patient_id,
-        patientname,
-        testname,
-        testdate,
-        testtime,
-        reportlink,
-        referredby,
-        performedby,
-        reportdate,
-        collectiondate,
-        testid
-      ]
-    );
+router.post('/requests', handler(async (req, res) => {
+  const { patient_id, testname, testcategory, referredby, priority } = req.body;
+  if (!validId(patient_id) || ![testname, testcategory, referredby].every(s => typeof s === 'string' && s.trim()) ||
+      !['Normal','Urgent'].includes(priority)) throw new RequestError(400, 'Invalid test request');
+  const [result] = await pool.query(
+    `INSERT INTO labtest (patient_id,patientname,testname,testcategory,referredby,priority,testdate,testtime,teststatus,isactive)
+     SELECT patient_id,full_name,?,?,?,?,CURDATE(),CURTIME(),0,1 FROM patients WHERE patient_id=? AND isactive=1`,
+    [testname,testcategory,referredby,priority,patient_id]);
+  if (!result.affectedRows) throw new RequestError(404, 'Active patient not found');
+  res.status(201).json({ success:true, data:{ testid:result.insertId } });
+}));
 
-    res.json({ message: "Result added and test marked as completed" });
-  } catch (err) {
-    res.status(500).json(err);
-  }
-});
+router.put('/updatelabtest', handler(async (req, res) => {
+  const { performedby, reportlink, reportdate, testid } = req.body;
+  if (!testid || typeof performedby !== 'string' || !performedby.trim() ||
+      typeof reportlink !== 'string' || !/^https?:\/\/[^\s]+$/i.test(reportlink) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(reportdate)) throw new RequestError(400, 'Invalid report details');
+  const [result] = await pool.query(
+    `UPDATE labtest SET teststatus=2, reportlink=?, performedby=?, reportdate=?
+     WHERE testid=? AND isactive=1 AND teststatus IN (0,1) AND testdate<=?`,
+    [reportlink, performedby, reportdate, testid, reportdate]);
+  if (!result.affectedRows) throw new RequestError(409, 'Test is unavailable, already completed or dated after the report');
+  res.json({ message: 'Result recorded' });
+}));
 
 //http://localhost:4000/labtest/pendingtests
 router.get('/pendingtests', async (req, res) => {
@@ -187,10 +160,11 @@ router.get('/gettest/:testid', async (req, res) => {
         reportlink,
         teststatus
       FROM labtest
-      WHERE testid = ?`,
+      WHERE testid = ? AND isactive = 1`,
       [testid]
     );
 
+    if (!rows.length) return res.status(404).json({ message: 'Test not found' });
     res.json(rows[0]);
 
   } catch (err) {
@@ -206,11 +180,12 @@ router.delete('/removelabtest/:testid', async (req, res) => {
   try {
     const testid = req.params.testid;
 
-    await db.promise().query(
-      'UPDATE labtest SET isactive = 0 WHERE testid = ?',
+    const [result] = await db.promise().query(
+      'UPDATE labtest SET isactive = 0, teststatus = 3 WHERE testid = ? AND teststatus IN (0,1) AND isactive=1',
       [testid]
     );
 
+    if (!result.affectedRows) return res.status(409).json({ message: 'Test cannot be cancelled' });
     res.json({ message: "Test cancelled successfully" });
   } catch (err) {
     res.status(500).json(err);

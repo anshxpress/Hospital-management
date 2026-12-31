@@ -1,20 +1,6 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
 import type { User, Role } from '../types'
-import axiosInstance from '../utils/axiosInstance'
-
-// ─── Demo credentials (UI quick-fill only, not used for actual auth) ──────────
-export const DEMO_CREDENTIALS: Record<string, { password: string }> = {
-  'admin@hbi.com': { password: 'admin123' },
-  'doctor@hbi.com': { password: 'doctor123' },
-  'patient@hbi.com': { password: 'patient123' },
-  'receptionist@hbi.com': { password: 'reception123' },
-  'pharmacy@hbi.com': { password: 'pharmacy123' },
-  'accountant@hbi.com': { password: 'account123' },
-  'lab@hbi.com': { password: 'lab123' },
-  'hr@hbi.com': { password: 'hr123' },
-  'insurance@hbi.com': { password: 'insurance123' },
-}
+import api, { bindSession, setSession } from '../utils/axiosInstance'
 
 interface AuthStore {
   user: User | null
@@ -28,72 +14,39 @@ interface AuthStore {
   updateProfile: (data: Partial<User>) => void
 }
 
-export const useAuthStore = create<AuthStore>()(
-  persist(
-    (set, get) => ({
-      user: null, token: null, isAuthenticated: false, isLoading: false, error: null,
-
-      login: async (email, password) => {
-        set({ isLoading: true, error: null })
-        try {
-          const res = await axiosInstance.post('/auth/login', {
-            usernameOrEmail: email,
-            password,
-          })
-
-          const { accessToken, user: apiUser } = res.data.data
-
-          // Store token for axiosInstance interceptor
-          localStorage.setItem('token', accessToken)
-
-          const user: User = {
-            id: apiUser.id,
-            name: apiUser.name,
-            email: apiUser.email,
-            role: apiUser.role as Role,
-            avatar: apiUser.avatar || undefined,
-            designation: apiUser.designation || undefined,
-            phone: apiUser.phone || undefined,
-            specialization: apiUser.specialization || undefined,
-            department: apiUser.department || undefined,
-          }
-
-          set({ user, token: accessToken, isAuthenticated: true, isLoading: false, error: null })
-          return true
-        } catch (err: any) {
-          const msg =
-            err?.response?.data?.message ||
-            (err?.response?.status === 404 ? 'User not found.' :
-              err?.response?.status === 401 ? 'Incorrect password.' :
-                'Login failed. Please try again.')
-          set({ isLoading: false, error: msg })
-          return false
-        }
-      },
-
-      logout: async () => {
-        try {
-          await axiosInstance.post('/auth/logout')
-        } catch (_) {
-          // ignore logout errors
-        }
-        localStorage.removeItem('token')
-        set({ user: null, token: null, isAuthenticated: false, error: null })
-      },
-
-      clearError: () => set({ error: null }),
-
-      updateProfile: (data) => {
-        const { user } = get()
-        if (user) set({ user: { ...user, ...data } })
-      },
-    }),
-    {
-      name: 'hms-auth',
-      partialize: s => ({ user: s.user, token: s.token, isAuthenticated: s.isAuthenticated }),
+export const useAuthStore = create<AuthStore>()((set, get) => ({
+  user: null, token: null, isAuthenticated: false, isLoading: false, error: null,
+  login: async (email, password) => {
+    set({ isLoading: true, error: null })
+    try {
+      const res = await api.post('/auth/login', { usernameOrEmail: email, password })
+      setSession(res.data.data)
+      return true
+    } catch (error: any) {
+      set({ error: error.response?.data?.message || 'Unable to sign in.' })
+      return false
+    } finally {
+      set({ isLoading: false })
     }
-  )
-)
+  },
+  logout: async () => {
+    setSession(null)
+    try {
+      await api.post('/auth/logout')
+    } catch {
+      set({ error: 'Signed out locally. Server logout could not be confirmed.' })
+    }
+  },
+  clearError: () => set({ error: null }),
+  updateProfile: data => {
+    const { user } = get()
+    if (user) set({ user: { ...user, ...data, id: user.id, role: user.role } })
+  }
+}))
+
+bindSession(session => useAuthStore.setState({
+  token: session?.accessToken ?? null, user: session?.user ?? null, isAuthenticated: !!session, error: null
+}))
 
 export const ROLE_HOME: Record<Role, string> = {
   admin: '/admin/dashboard',

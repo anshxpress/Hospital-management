@@ -118,8 +118,7 @@ export default function PatientList() {
                     <td><span className={`badge ${p.isactive ? 'bg-soft-success text-success' : 'bg-soft-danger text-danger'}`}>{p.isactive ? 'Active' : 'Inactive'}</span></td>
                     <td className="text-end">
                       <div className="d-flex justify-content-end gap-1">
-                        <button className="btn btn-icon btn-sm btn-soft-primary"><i className="ti ti-edit"></i></button>
-                        <button className="btn btn-icon btn-sm btn-soft-danger"><i className="ti ti-trash"></i></button>
+                        <Link to={"/receptionist/patients/edit/" + p.id} aria-label="Edit patient" className="btn btn-icon btn-sm btn-soft-primary"><i className="ti ti-edit" /></Link>
                       </div>
                     </td>
                   </tr>

@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react';
 import AddUser from '../../components/admin/AddUser';
 import axiosInstance from '@/utils/axiosInstance';
 
+import PatientAccess, { type Account } from '@/components/admin/PatientAccess'
+
 const Users = () => {
+  const [access, setAccess] = useState<Account | null>(null)
+  const [error, setError] = useState('')
   const [users, setUsers] = useState([]);
   const [selectedUser, setSelectedUser] = useState(null);
 
@@ -14,11 +18,13 @@ const Users = () => {
     try {
       const res = await axiosInstance.get(`users/allusers?page=${page}&limit=${limit}`);
 
+      setError('');
+      setAccess(null);
       setUsers(res.data.data);
       setCurrentPage(res.data.pagination.currentPage);
       setTotalPages(res.data.pagination.totalPages);
     } catch (err) {
-      // removed console.error
+      setError('Unable to load users.');
     }
   };
 
@@ -47,7 +53,7 @@ const Users = () => {
 
   return (
     <div className="content">
-      {/* Header */}
+      {error && <p className="alert alert-danger" role="alert">{error}</p>}
       <div className="d-flex justify-content-between mb-3">
         <h4>Users</h4>
         <button
@@ -60,6 +66,7 @@ const Users = () => {
         </button>
       </div>
 
+      {access && <PatientAccess key={access.user_id} account={access} close={() => setAccess(null)} />}
       {/* Table */}
       <div className="table-responsive">
         <table className="table">
@@ -96,6 +103,8 @@ const Users = () => {
                 </td>
 
                 <td className="d-flex gap-2">
+                  {user.isactive === 1 && ['PATIENT','USER','INSURANCE','DOCTOR'].includes(user.user_type) &&
+                    <button className="btn btn-sm btn-outline-primary" onClick={() => setAccess(user)}>Patient access</button>}
                   <button
                     className="btn btn-warning btn-sm"
                     data-bs-toggle="modal"

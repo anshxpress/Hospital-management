@@ -1,2 +1,2 @@
-export { useAuthStore, ROLE_HOME, ROLE_LABEL, DEMO_CREDENTIALS } from './authStore'
+export { useAuthStore, ROLE_HOME, ROLE_LABEL } from './authStore'
 export { useUIStore } from './uiStore'

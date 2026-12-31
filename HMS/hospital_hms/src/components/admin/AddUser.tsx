@@ -14,6 +14,7 @@ interface SelectedUser {
   email?: string;
   mobile?: string;
   user_type?: string;
+  isactive?: number;
 }
 
 interface AddUserProps {
@@ -76,7 +77,7 @@ const AddUser = ({ refresh, selectedUser }: AddUserProps) => {
             email: values.email,
             mobile: values.mobile,
             user_type: values.role,
-            isactive: 1
+            isactive: selectedUser.isactive ?? 1
           };
 
           if (values.password && values.password.trim().length >= 6) {
@@ -110,7 +111,7 @@ const AddUser = ({ refresh, selectedUser }: AddUserProps) => {
        }
 
       } catch (err: any) {
-        console.error("API ERROR:", err?.response?.data || err);
+        alert(err.response?.data?.message || 'Unable to save this user.');
       }
        finally {
           setSubmitting(false);

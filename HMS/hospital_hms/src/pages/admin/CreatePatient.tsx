@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 import { useNavigate, useParams } from "react-router-dom";
 import { useState, useEffect } from "react";
 
@@ -27,7 +27,6 @@ const CreatePatient = () => {
     allergies: "",
     chronic_diseases: "",
     // profile_image: null,
-    created_by: "admin"
   });
 
   const handleChange = (
@@ -42,7 +41,7 @@ const CreatePatient = () => {
   useEffect(() => {
   if (isEdit) {
     axios
-      .get(`http://localhost:4000/patients/viewpatient/${id}`)
+      .get(`/patients/viewpatient/${id}`)
       .then((res) => {
         const data = res.data;
 
@@ -50,7 +49,7 @@ const CreatePatient = () => {
           full_name: data.full_name || "",
           gender: data.gender || "",
           date_of_birth: data.date_of_birth?.split("T")[0] || "",
-          age: data.age || "",
+          age: data.age ?? "",
           blood_group: data.blood_group || "",
           mobile: data.mobile || "",
           alternate_mobile: data.alternate_mobile || "",
@@ -65,51 +64,32 @@ const CreatePatient = () => {
           emergency_contact_relation: data.emergency_contact_relation || "",
           allergies: data.allergies || "",
           chronic_diseases: data.chronic_diseases || "",
-          created_by: data.created_by || "admin"
         });
       })
       .catch((err) => console.error(err));
   }
 }, [id]);
 
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   const handleSubmit = async () => {
-  if (
-    !formData.full_name ||
-    !formData.gender ||
-    !formData.date_of_birth ||
-    !formData.age ||
-    !formData.blood_group ||
-    !formData.mobile ||
-    !formData.email ||
-    !formData.address_line1 ||
-    !formData.city_id ||
-    !formData.pincode
-  ) {
-    alert("Please fill all required fields ❌");
-    return;
+    if (saving) return
+    if (!formData.full_name.trim() || !formData.mobile.trim()) {
+      setError('Full name and mobile number are required.')
+      return
+    }
+    setError('')
+    setSaving(true)
+    try {
+      if (isEdit) await axios.put('/api/patients/' + id, formData)
+      else await axios.post('/api/patients', formData)
+      navigate(location.pathname.startsWith('/receptionist/') ? '/receptionist/patients' : '/admin/patients')
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Unable to save patient.')
+    } finally {
+      setSaving(false)
+    }
   }
-
-  try {
-    if (isEdit) {
-  await axios.put(
-    `http://localhost:4000/patients/updatepatient/${id}`,
-    formData
-  );
-  alert("Patient Updated Successfully ✅");
-} else {
-  await axios.post(
-    "http://localhost:4000/patients/add_patients",
-    formData
-  );
-  alert("Patient Created Successfully ✅");
-}
-
-navigate("/admin/patients");
-  } catch (err) {
-    console.error(err);
-    alert("Error creating patient ❌");
-  }
-};
 
   return (
     <div className="content">
@@ -134,7 +114,7 @@ navigate("/admin/patients");
             </div>
 
             <div className="col-md-6 mb-3">
-              <label>Date of Birth *</label>
+              <label>Date of Birth</label>
               <input
                 type="date"
                 name="date_of_birth"
@@ -145,7 +125,7 @@ navigate("/admin/patients");
             </div>
 
             <div className="col-md-6 mb-3">
-              <label>Gender *</label>
+              <label>Gender</label>
               <select
                 name="gender"
                 value={formData.gender}
@@ -162,7 +142,7 @@ navigate("/admin/patients");
             <div className="col-md-6 mb-3">
               <label>Age</label>
               <input
-                name="age"
+                name="age" type="number" min="0"
                 value={formData.age}
                 onChange={handleChange}
                 className="form-control"
@@ -262,9 +242,9 @@ navigate("/admin/patients");
             </div>
 
             <div className="col-md-6 mb-3">
-              <label>City</label>
+              <label>City ID</label>
               <input
-                name="city_id"
+                name="city_id" type="number" min="1"
                 value={formData.city_id}
                 onChange={handleChange}
                 className="form-control"
@@ -345,13 +325,14 @@ navigate("/admin/patients");
           </div>
 
           <div className="mt-3">
-            <button className="btn btn-primary" onClick={handleSubmit}>
+            {error && <p role="alert" className="text-danger">{error}</p>}
+            <button disabled={saving} className="btn btn-primary" onClick={handleSubmit}>
               {isEdit ? "Update Patient" : "Create Patient"}
             </button>
 
             <button
               className="btn btn-secondary ms-2"
-              onClick={() => navigate("/admin/patients")}
+              onClick={() => navigate(location.pathname.startsWith("/receptionist/") ? "/receptionist/patients" : "/admin/patients")}
             >
               Cancel
             </button>

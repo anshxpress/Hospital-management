@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import axios from 'axios';
+
 import { billingService } from '../../services/billingService';
 import axiosInstance from '../../utils/axiosInstance';
 
@@ -9,6 +9,7 @@ export default function InvoiceForm() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
 
+  const [sources, setSources] = useState<{ key:string, kind:string, id:number, doctor:number, items:any[] }[]>([]);
   const [patients, setPatients] = useState<any[]>([]);
   const [doctors, setDoctors] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -75,6 +76,25 @@ export default function InvoiceForm() {
     }
   }, [isEdit, id]);
 
+  useEffect(() => {
+    setSources([]);
+    if (isEdit || !formData.patient_id) return;
+    const controller = new AbortController();
+    axiosInstance.get('/api/billing/sources/' + formData.patient_id, { signal: controller.signal })
+      .then(res => setSources(res.data.data))
+      .catch(() => { if (!controller.signal.aborted) setSources([]); });
+    return () => controller.abort();
+  }, [isEdit, formData.patient_id]);
+
+  function chooseSource(key: string) {
+    const source = sources.find(row => row.key === key);
+    if (!confirm('Replace current line items with the selected billing source?')) return;
+    setFormData({ ...formData, sourceKey: key, doctor_id: source ? 'DOC-' + String(source.doctor).padStart(3, '0') : '',
+      admission_id: source?.kind === 'admission' ? source.id : null,
+      appointment_id: source?.kind === 'appointment' ? source.id : null });
+    setItems(source?.items || [{ description: '', quantity: 1, unit_price: 0, amount: 0 }]);
+  }
+
   const fetchPatientsAndDoctors = async () => {
     try {
       const pRes = await axiosInstance.get('/api/patients');
@@ -95,7 +115,7 @@ export default function InvoiceForm() {
         const d = res.data;
         setFormData({
           patient_id: d.patient_id,
-          doctor_id: d.doctor_id ? `DOC-00${d.doctor_id}` : '',
+          doctor_id: d.doctor_id ? `DOC-${String(d.doctor_id).padStart(3, '0')}` : '',
           bill_date: d.bill_date ? new Date(d.bill_date).toISOString().split('T')[0] : '',
           due_date: d.due_date ? new Date(d.due_date).toISOString().split('T')[0] : '',
           discount: d.discount,
@@ -145,14 +165,14 @@ export default function InvoiceForm() {
 
     try {
       if (isEdit) {
-        // Simple update: assumes backend updateInvoice handles items if included (currently only payment_status/notes)
+        // Issued invoices allow payment details and notes to be edited.
         await billingService.updateInvoice(id!, formData as any);
         navigate(`/accountant/invoices/${id}`);
       } else {
         const res = await billingService.createInvoice({ 
           ...formData, 
-          discount: calculatedDiscount, 
-          tax_amount: calculatedTax,
+          discount: calculatedDiscount.toFixed(2),
+          tax_amount: calculatedTax.toFixed(2),
           items 
         } as any);
         
@@ -170,7 +190,7 @@ export default function InvoiceForm() {
       }
     } catch (e) {
       console.error(e);
-      alert('Failed to save invoice.');
+      alert((e as any).response?.data?.message || 'Failed to save invoice.');
     } finally {
       setLoading(false);
     }
@@ -194,17 +214,27 @@ export default function InvoiceForm() {
       <div className="card">
         <div className="card-body">
           <form onSubmit={handleSubmit}>
+            {!isEdit && formData.patient_id && <label className="form-label mb-3 w-100">Import charges
+              <select className="form-select" value={formData.sourceKey || ''} onChange={e => chooseSource(e.target.value)}>
+                <option value="">Manual invoice</option>
+                {sources.map(row => <option key={row.key} value={row.key}>{row.kind} #{row.id} · {row.items.length} charges</option>)}
+              </select>
+              <small>Review imported charges before saving. Bed charges and deposits require separate reconciliation.</small>
+            </label>}
             <div className="row g-3 mb-4">
               <div className="col-md-6">
                 <label className="form-label">Patient *</label>
-                <select className="form-select" required disabled={isEdit} value={formData.patient_id} onChange={(e)=>setFormData({...formData, patient_id: e.target.value})}>
+                <select className="form-select" required disabled={isEdit} value={formData.patient_id} onChange={e => {
+                  if (formData.sourceKey) setItems([{description:'',quantity:1,unit_price:0,amount:0}]);
+                  setFormData({...formData, patient_id:e.target.value, sourceKey:'', appointment_id:null, admission_id:null, doctor_id:''});
+                }}>
                   <option value="">Select Patient</option>
                   {patients.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
               <div className="col-md-6">
                 <label className="form-label">Doctor</label>
-                <select className="form-select" disabled={isEdit} value={formData.doctor_id} onChange={(e)=>setFormData({...formData, doctor_id: e.target.value})}>
+                <select className="form-select" disabled={isEdit || !!formData.sourceKey} value={formData.doctor_id} onChange={(e)=>setFormData({...formData, doctor_id: e.target.value})}>
                   <option value="">Select Doctor</option>
                   {doctors.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>

@@ -38,12 +38,12 @@ export interface User {
 }
 
 export interface Appointment {
-  id: string; patientId: string; patientName: string
-  doctorId: string; doctorName: string; department: string
+  id: string; token: string; isToday: number; patientId: number; patientName: string
+  doctorId: number; doctorName: string; department: string
   date: string; time: string
   type: 'General'|'Follow-up'|'Consultation'|'Emergency'|'Routine'
   status: 'Scheduled' | 'Confirmed' | 'Checked In' | 'Waiting' | 'Cancelled' | 'Completed' | 'No Show'
-  notes?: string; createdAt: string
+  notes: string | null
 }
 export interface Doctor {
   id: string; name: string; specialization: string; department: string

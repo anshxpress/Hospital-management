@@ -1,162 +1,105 @@
-const db = require("../config/db");
+const db = require('../config/db');
+const { handler, RequestError, validId, transaction } = require('../utils/transaction');
 
-// Get all patients
-const getAllPatients = async (req, res) => {
-    try {
-        const [patients] = await db.promise().query(
-            "SELECT patient_id as id, full_name as name, email, mobile as phone, 'PATIENT' as user_type, created_at, isactive FROM patients WHERE isactive = 1 ORDER BY created_at DESC"
-        );
-        
-        res.status(200).json({
-            success: true,
-            status: 200,
-            message: "Patients retrieved successfully",
-            data: patients
-        });
-    } catch (err) {
-        console.error("Error fetching patients:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to fetch patients",
-            error: err.message
-        });
+const fields = ['full_name','mobile','email','gender','date_of_birth','age','blood_group',
+  'alternate_mobile','address_line1','address_line2','city_id','pincode','marital_status',
+  'emergency_contact_name','emergency_contact_phone','emergency_contact_relation','allergies','chronic_diseases'];
+
+function input(body) {
+  const source = { ...body, full_name: body.full_name ?? body.name, mobile: body.mobile ?? body.phone };
+  const values = {};
+  for (const key of fields) {
+    if (source[key] === undefined) continue;
+    if (source[key] !== null && !['string', 'number'].includes(typeof source[key])) {
+      throw new RequestError(400, 'Invalid patient field');
     }
-};
-
-// Get patient by ID
-const getPatientById = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const [rows] = await db.promise().query(
-            "SELECT patient_id as id, full_name as name, email, mobile as phone, 'PATIENT' as user_type, created_at, isactive FROM patients WHERE patient_id = ? AND isactive = 1",
-            [id]
-        );
-
-        if (rows.length === 0) {
-            return res.status(404).json({
-                success: false,
-                status: 404,
-                message: "Patient not found"
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            status: 200,
-            message: "Patient retrieved successfully",
-            data: rows[0]
-        });
-    } catch (err) {
-        console.error("Error fetching patient:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to fetch patient",
-            error: err.message
-        });
+    values[key] = typeof source[key] === 'string' ? source[key].trim() || null : source[key];
+  }
+  if (('full_name' in values && !values.full_name) || ('mobile' in values && !values.mobile) ||
+      (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email))) {
+    throw new RequestError(400, 'Invalid patient name, mobile or email');
+  }
+  if (values.age != null && (!Number.isInteger(Number(values.age)) || Number(values.age) < 0 || Number(values.age) > 150)) {
+    throw new RequestError(400, 'Invalid age');
+  }
+  if (values.city_id != null && !validId(values.city_id)) throw new RequestError(400, 'Invalid city ID');
+  if (values.date_of_birth) {
+    const dob = values.date_of_birth;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || !Number.isFinite(Date.parse(dob)) ||
+        new Date(dob).toISOString().slice(0,10) !== dob || Date.parse(dob) > Date.now()) {
+      throw new RequestError(400, 'Invalid date of birth');
     }
-};
+  }
+  return values;
+}
 
-// Create a new patient
-const createPatient = async (req, res) => {
-    try {
-        const { name, email, phone, password } = req.body;
-        
-        // In a real app, we would hash the password and handle username generation
-        // Reusing the logic from users signup if possible, but for now simple implementation
-        const query = "INSERT INTO users (full_name, email, mobile, user_type, isactive, created_at) VALUES (?, ?, ?, 'PATIENT', 1, NOW())";
-        const [result] = await db.promise().query(query, [name, email, phone]);
+function scope(user) {
+  if (['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user.user_type)) return { sql: '', args: [] };
+  return {
+    sql: ' AND EXISTS (SELECT 1 FROM patient_access x WHERE x.patient_id = p.patient_id AND x.user_id = ? AND x.user_type = ?)',
+    args: [user.user_id, user.user_type]
+  };
+}
 
-        res.status(201).json({
-            success: true,
-            status: 201,
-            message: "Patient registered successfully",
-            data: { id: result.insertId, name, email, phone }
-        });
-    } catch (err) {
-        console.error("Error creating patient:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to register patient",
-            error: err.message
-        });
-    }
-};
+exports.requirePatient = handler(async (req, res, next) => {
+  const id = req.params.id ?? req.body.patient_id;
+  if (!validId(id)) throw new RequestError(400, 'Invalid patient');
+  const access = scope(req.user);
+  const [rows] = await db.promise().query('SELECT patient_id FROM patients p WHERE p.patient_id=? AND p.isactive=1' + access.sql, [id, ...access.args]);
+  if (!rows.length) throw new RequestError(404, 'Patient not found');
+  next();
+});
 
-// Update a patient
-const updatePatient = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { name, email, phone, isactive } = req.body;
+function send(req, res, data, status = 200) {
+  if (req.baseUrl === '/patients') return res.status(status).json(data);
+  return res.status(status).json({ success: true, status, data });
+}
 
-        const [result] = await db.promise().query(
-            "UPDATE users SET full_name = ?, email = ?, mobile = ?, isactive = ? WHERE user_id = ? AND user_type IN ('PATIENT', 'USER')",
-            [name, email, phone, isactive ?? 1, id]
-        );
+async function list(req, res, single) {
+  const access = scope(req.user);
+  if (single && !validId(req.params.id)) throw new RequestError(400, 'Invalid patient ID');
+  const columns = single && !['ACCOUNTANT', 'INSURANCE'].includes(req.user.user_type)
+    ? ['patient_id', ...fields, 'created_at', 'isactive'] :
+    ['patient_id', 'full_name', 'mobile', 'email', 'city_id', 'created_at', 'isactive'];
+  const [rows] = await db.promise().query(
+    'SELECT ' + columns.join(', ') + ' FROM patients p WHERE p.isactive=1' + access.sql +
+    (single ? ' AND p.patient_id=?' : ' ORDER BY p.patient_id DESC'),
+    single ? [...access.args, req.params.id] : access.args);
+  if (single && !rows.length) throw new RequestError(404, 'Patient not found');
+  const result = rows.map(row => ({ ...row, id: row.patient_id, name: row.full_name, phone: row.mobile, user_type: 'PATIENT' }));
+  send(req, res, single ? result[0] : result);
+}
+exports.getAllPatients = handler((req, res) => list(req, res, false));
+exports.getPatientById = handler((req, res) => list(req, res, true));
 
-        if (result.affectedRows === 0) {
-            return res.status(404).json({
-                success: false,
-                status: 404,
-                message: "Patient not found"
-            });
-        }
+exports.createPatient = handler(async (req, res) => {
+  const values = input(req.body);
+  if (!values.full_name || !values.mobile) throw new RequestError(400, 'Name and mobile are required');
+  const id = await transaction(async conn => {
+    const [existing] = await conn.query(
+      'SELECT patient_id FROM patients WHERE full_name=? AND mobile=? AND date_of_birth <=> ? AND isactive=1 FOR UPDATE',
+      [values.full_name, values.mobile, values.date_of_birth || null]);
+    if (existing.length) throw new RequestError(409, 'Patient already registered with these details');
+    const [result] = await conn.query('INSERT INTO patients SET ?', [{ ...values, isactive: 1, created_by: req.user.user_id }]);
+    return result.insertId;
+  });
+  send(req, res, { id, insertId: id, name: values.full_name, phone: values.mobile, email: values.email }, 201);
+});
 
-        res.status(200).json({
-            success: true,
-            status: 200,
-            message: "Patient updated successfully"
-        });
-    } catch (err) {
-        console.error("Error updating patient:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to update patient",
-            error: err.message
-        });
-    }
-};
+exports.updatePatient = handler(async (req, res) => {
+  const values = input(req.body);
+  if (!validId(req.params.id) || !Object.keys(values).length) throw new RequestError(400, 'Invalid patient update');
+  const [result] = await db.promise().query('UPDATE patients SET ? WHERE patient_id=? AND isactive=1', [values, req.params.id]);
+  if (!result.affectedRows) throw new RequestError(404, 'Active patient not found');
+  send(req, res, { affectedRows: result.affectedRows });
+});
 
-// Delete a patient (soft delete)
-const deletePatient = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const [result] = await db.promise().query(
-            "UPDATE users SET isactive = 0 WHERE user_id = ? AND user_type IN ('PATIENT', 'USER')",
-            [id]
-        );
-
-        if (result.affectedRows === 0) {
-            return res.status(404).json({
-                success: false,
-                status: 404,
-                message: "Patient not found"
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            status: 200,
-            message: "Patient deleted successfully"
-        });
-    } catch (err) {
-        console.error("Error deleting patient:", err);
-        res.status(500).json({
-            success: false,
-            status: 500,
-            message: "Failed to delete patient",
-            error: err.message
-        });
-    }
-};
-
-module.exports = {
-    getAllPatients,
-    getPatientById,
-    createPatient,
-    updatePatient,
-    deletePatient
-};
+exports.deletePatient = handler(async (req, res) => {
+  if (req.user.user_type !== 'ADMIN') throw new RequestError(403, 'Administrator access required');
+  if (!validId(req.params.id)) throw new RequestError(400, 'Invalid patient ID');
+  const [result] = await db.promise().query(
+    "UPDATE patients SET isactive=0 WHERE patient_id=? AND isactive=1 AND NOT EXISTS (SELECT 1 FROM admissions WHERE patient_id=? AND status='ADMITTED')",
+    [req.params.id, req.params.id]);
+  if (!result.affectedRows) throw new RequestError(409, 'Patient missing, inactive or currently admitted');
+  send(req, res, { affectedRows: result.affectedRows });
+});

@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react"
-import axios from "axios"
+import axios from '@/utils/axiosInstance'
 import { useParams, useNavigate } from "react-router-dom"
 
-const API = "http://localhost:4000"
 
 export default function ViewDepartment() {
 
@@ -16,7 +15,7 @@ export default function ViewDepartment() {
   }, [])
 
   const fetchDepartment = async () => {
-    const res = await axios.get(`${API}/api/departments/${id}`)
+    const res = await axios.get(`/api/departments/${id}`)
     setData(res.data.data)
   }
 

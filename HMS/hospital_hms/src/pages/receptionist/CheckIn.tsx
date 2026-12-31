@@ -1,10 +1,11 @@
+import type { Appointment } from '@/types'
 import React, { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { appointmentService } from '../../services/appointmentService'
 
 export default function CheckIn() {
-  const navigate = useNavigate()
-  const [appointments, setAppointments] = useState<any[]>([])
+  const [error, setError] = useState('')
+  const [appointments, setAppointments] = useState<Appointment[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -13,11 +14,11 @@ export default function CheckIn() {
 
   const fetchScheduled = async () => {
     try {
-      const data = await appointmentService.getAllAppointments()
-      // Filter for only 'Scheduled' status for check-in
-      setAppointments((data.data || []).filter((a: any) => a.status === 'Scheduled'))
+      const data = await appointmentService.getAllAppointments('today')
+      setError('')
+      setAppointments((data.data || []).filter((a: any) => ['Scheduled', 'Confirmed'].includes(a.status)))
     } catch (err) {
-      console.error('Error fetching scheduled appointments:', err)
+      setError('Unable to load today’s appointments.')
     } finally {
       setLoading(false)
     }
@@ -29,12 +30,13 @@ export default function CheckIn() {
       fetchScheduled()
       alert('Patient checked in successfully!')
     } catch (err) {
-      console.error('Error during check-in:', err)
+      setError('Check-in failed. Refresh the appointment list to confirm its status.')
     }
   }
 
   return (
     <div className="content pb-0">
+      {error && <p role="alert" className="alert alert-danger">{error}</p>}
       <div className="d-md-flex d-block align-items-center justify-content-between page-breadcrumb mb-4">
         <div className="my-auto mb-2">
           <h2 className="mb-1 fw-bold">Patient Check-In</h2>
@@ -69,8 +71,8 @@ export default function CheckIn() {
                 ) : appointments.map((a) => (
                   <tr key={a.id}>
                     <td><span className="badge bg-soft-primary text-primary">{a.token}</span></td>
-                    <td className="fw-bold">{a.patient}</td>
-                    <td>{a.doctor}</td>
+                    <td className="fw-bold">{a.patientName}</td>
+                    <td>{a.doctorName}</td>
                     <td>{a.time}</td>
                     <td className="text-end">
                       <button className="btn btn-primary btn-sm px-3" onClick={() => handleCheckIn(a.id)}>

@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 import { Link } from "react-router-dom";
 
 export default function LabPatients() {
 
   const [patients, setPatients] = useState<any[]>([]);
-  const API = "http://localhost:4000";
 
   useEffect(() => {
     fetchPatients();
@@ -15,7 +14,7 @@ export default function LabPatients() {
 
     try {
 
-      const res = await axios.get(`${API}/labtest/patients`);
+      const res = await axios.get(`/labtest/patients`);
 
       setPatients(res.data);
 

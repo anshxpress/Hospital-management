@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 import { Link } from "react-router-dom";
 
 export default function TestRequests() {
 
   const [tests, setTests] = useState<any[]>([]);
-  const API = "http://localhost:4000";
 
   useEffect(() => {
     fetchTests();
@@ -15,7 +14,7 @@ export default function TestRequests() {
 
     try {
 
-      const res = await axios.get(`${API}/labtest/pendingtests`);
+      const res = await axios.get(`/labtest/pendingtests`);
 
       setTests(res.data);
 
@@ -33,7 +32,7 @@ export default function TestRequests() {
     if (!confirmCancel) return;
 
     try {
-        await axios.delete(`${API}/labtest/removelabtest/${testid}`);
+        await axios.delete(`/labtest/removelabtest/${testid}`);
 
         alert("Test cancelled successfully");
 
@@ -43,6 +42,18 @@ export default function TestRequests() {
         alert("Error cancelling test");
     }
     };
+
+  async function createRequest(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    try {
+      await axios.post('/labtest/requests', Object.fromEntries(new FormData(form)))
+      form.reset()
+      await fetchTests()
+    } catch (error: any) {
+      alert(error.response?.data?.message || 'Could not create request')
+    }
+  }
 
   return (
 
@@ -56,7 +67,17 @@ export default function TestRequests() {
 
       </div>
 
-      {/* Table */}
+      <details className="card card-body">
+        <summary className="fw-semibold">New test request</summary>
+        <form className="row g-3 mt-1" onSubmit={createRequest}>
+          <label className="col-md-2">Patient ID<input className="form-control" name="patient_id" required type="number" min="1" /></label>
+          <label className="col-md-3">Test<input className="form-control" name="testname" required /></label>
+          <label className="col-md-2">Category<input className="form-control" name="testcategory" required /></label>
+          <label className="col-md-3">Referred by<input className="form-control" name="referredby" required /></label>
+          <label className="col-md-2">Priority<select className="form-select" name="priority"><option>Normal</option><option>Urgent</option></select></label>
+          <div><button className="btn btn-primary">Create request</button></div>
+        </form>
+      </details>
 
       <div className="card">
 

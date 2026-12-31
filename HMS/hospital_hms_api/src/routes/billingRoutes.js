@@ -3,6 +3,7 @@ const router = express.Router();
 const billingController = require('../controllers/billingController');
 
 router.get('/', billingController.getAllInvoices);
+router.get('/sources/:patientId', billingController.getSources);
 router.get('/:id', billingController.getInvoiceById);
 router.post('/', billingController.createInvoice);
 router.put('/:id', billingController.updateInvoice);

@@ -3,11 +3,9 @@ import { Link, useParams } from 'react-router-dom'
 import { Doctor } from '../../types'
 import { doctorService } from '../../services/doctorService'
 
-const recentAppointments = [
-  { id: 'APT-101', patient: 'John Doe', date: '20 Mar 2025', time: '10:00 AM', status: 'Upcoming', type: 'Consultation' },
-  { id: 'APT-098', patient: 'Sarah Smith', date: '18 Mar 2025', time: '02:30 PM', status: 'Completed', type: 'Follow-up' },
-  { id: 'APT-095', patient: 'Robert Wilson', date: '15 Mar 2025', time: '09:00 AM', status: 'Completed', type: 'Consultation' },
-]
+import DoctorSchedule from './DoctorSchedule'
+import api from '@/utils/axiosInstance'
+import type { Appointment } from '@/types'
 
 function Toast({ message, type, onClose }: { message: string; type: 'success' | 'error'; onClose: () => void }) {
   useEffect(() => {
@@ -33,6 +31,15 @@ function Toast({ message, type, onClose }: { message: string; type: 'success' | 
 
 export default function DoctorProfile() {
   const { id } = useParams<{ id: string }>()
+  const [recentAppointments, setRecent] = useState<Appointment[]>([])
+  const [departments, setDepartments] = useState<string[]>([])
+  useEffect(() => {
+    if (!id) return
+    api.get('/api/appointments', { params: { doctor: id, range: 'history' } })
+      .then(res => setRecent(res.data.data.slice(0, 10))).catch(() => setRecent([]))
+    api.get('/api/departments').then(res => setDepartments(res.data.data.map((d: {department_name:string}) => d.department_name)))
+      .catch(() => setDepartments([]))
+  }, [id])
   const [activeTab, setActiveTab] = useState('overview')
   const [doctor, setDoctor] = useState<Doctor | null>(null)
   const [loading, setLoading] = useState(true)
@@ -199,7 +206,7 @@ export default function DoctorProfile() {
                   </div>
                   <div className="col-sm-3 col-6">
                     <div className="p-3 bg-light rounded text-center">
-                      <h4 className="mb-0 fw-bold">{doctor.rating}.0</h4>
+                      <h4 className="mb-0 fw-bold">{doctor.rating ? doctor.rating + '.0' : 'Unrated'}</h4>
                       <small className="text-muted">Avg Rating</small>
                     </div>
                   </div>
@@ -215,7 +222,7 @@ export default function DoctorProfile() {
 
             <div className="card-footer bg-white border-top-0 p-0">
               <ul className="nav nav-tabs nav-tabs-bottom px-4">
-                {['overview', 'appointments', 'experience', 'reviews'].map(tab => (
+                {['overview', 'appointments'].map(tab => (
                   <li className="nav-item" key={tab}>
                     <button
                       className={`nav-link text-capitalize py-3 ${activeTab === tab ? 'active border-primary text-primary fw-bold' : 'text-muted'}`}
@@ -237,8 +244,7 @@ export default function DoctorProfile() {
                 <div className="animate-fade-in">
                   <h5 className="fw-bold mb-3">About {doctor.name}</h5>
                   <p className="text-muted lh-base">
-                    {doctor.name.split(' ').slice(1).join(' ')} is a highly skilled {doctor.specialization} specialist with over {doctor.experience} years of experience.
-                    Specializing deeply in complex medical procedures and diagnostic assessments.
+                    {doctor.specialization} · {doctor.experience} years of experience
                   </p>
 
                   <div className="row mt-3">
@@ -247,7 +253,6 @@ export default function DoctorProfile() {
                       <ul className="list-unstyled ps-3">
                         <li>
                           <span className="fw-bold fs-14">{doctor.degree || 'Degree not specified'}</span>
-                          <p className="mb-0 fs-13 text-muted">Major Medical Institute</p>
                         </li>
                       </ul>
 
@@ -269,12 +274,6 @@ export default function DoctorProfile() {
                       )}
                     </div>
                     <div className="col-md-6 mb-3">
-                      <h6 className="fw-bold text-dark border-start border-3 border-success ps-2 mb-3">Skills</h6>
-                      <div className="d-flex flex-wrap gap-2 mb-4">
-                        {['Clinical Research', 'Diagnostic Skills', 'Patient Care', 'Medical Ethics'].map(skill => (
-                          <span key={skill} className="badge bg-soft-primary text-primary px-3 py-2 rounded-pill">{skill}</span>
-                        ))}
-                      </div>
 
                       {(doctor.certifications || []).length > 0 && (
                         <>
@@ -305,7 +304,7 @@ export default function DoctorProfile() {
                         {recentAppointments.map(a => (
                           <tr key={a.id}>
                             <td className="fw-bold text-primary">{a.id}</td>
-                            <td>{a.patient}</td>
+                            <td>{a.patientName}</td>
                             <td><span className="badge bg-soft-info text-info">{a.type}</span></td>
                             <td className="fs-13">{a.date}<br />{a.time}</td>
                             <td>
@@ -321,55 +320,8 @@ export default function DoctorProfile() {
                 </div>
               )}
 
-              {activeTab === 'experience' && (
-                <div className="animate-fade-in py-3">
-                  <div className="timeline-container px-3">
-                    {[
-                      { role: 'Senior Consultant', hospital: 'Mayo Clinic', period: '2018 - Present' },
-                      { role: 'Visiting Faculty', hospital: 'Stanford Medicine', period: '2015 - 2018' },
-                      { role: 'Junior Resident', hospital: 'Mass General Hospital', period: '2010 - 2015' }
-                    ].map((exp, idx) => (
-                      <div key={idx} className="mb-4 position-relative ps-4 border-start border-2 border-primary">
-                        <span className="position-absolute start-0 top-0 translate-middle-x bg-primary rounded-circle" style={{ width: 12, height: 12, marginLeft: -1 }}></span>
-                        <h6 className="fw-bold mb-1">{exp.role}</h6>
-                        <p className="mb-0 fs-13 text-primary fw-medium">{exp.hospital}</p>
-                        <span className="text-muted fs-12">{exp.period}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
-              {activeTab === 'reviews' && (
-                <div className="animate-fade-in">
-                  <div className="mb-4 p-3 bg-light rounded d-flex align-items-center justify-content-between">
-                    <div>
-                      <h2 className="mb-0 fw-bold">{doctor.rating}.0</h2>
-                      <div className="mb-1 text-warning">
-                        {Array.from({ length: 5 }).map((_, i) => <i key={i} className="ti ti-star-filled"></i>)}
-                      </div>
-                      <span className="text-muted fs-13">Based on 124 reviews</span>
-                    </div>
-                    <button className="btn btn-primary btn-sm">Write a Review</button>
-                  </div>
 
-                  {[1, 2].map(r => (
-                    <div key={r} className="mb-3 pb-3 border-bottom">
-                      <div className="d-flex align-items-center mb-2">
-                        <div className="avatar avatar-sm me-2 bg-soft-secondary rounded-circle d-flex align-items-center justify-content-center fw-bold text-secondary">JD</div>
-                        <div>
-                          <h6 className="mb-0 fw-bold fs-14">Jane Done</h6>
-                          <small className="text-muted">Mar {14 + r}, 2025</small>
-                        </div>
-                      </div>
-                      <div className="text-warning mb-1 fs-12">
-                        <i className="ti ti-star-filled"></i><i className="ti ti-star-filled"></i><i className="ti ti-star-filled"></i><i className="ti ti-star-filled"></i><i className="ti ti-star-filled"></i>
-                      </div>
-                      <p className="text-muted fs-13 mb-0">"Excellent communicator and very professional. Highly recommended!"</p>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -394,28 +346,7 @@ export default function DoctorProfile() {
             </div>
           </div>
 
-          <div className="card border-0 shadow-sm mb-4">
-            <div className="card-header bg-white d-flex justify-content-between align-items-center">
-              <h5 className="card-title mb-0 fw-bold">Availability</h5>
-              <span className={`badge ${doctor.available ? 'bg-success' : 'bg-secondary'}`}>{doctor.available ? 'Available' : 'Offline'}</span>
-            </div>
-            <div className="card-body p-0">
-              <ul className="list-group list-group-flush">
-                {[
-                  { day: 'Monday', time: '09:00 AM - 05:00 PM' },
-                  { day: 'Tuesday', time: '09:00 AM - 05:00 PM' },
-                  { day: 'Wednesday', time: '09:00 AM - 05:00 PM' },
-                  { day: 'Thursday', time: '09:00 AM - 05:00 PM' },
-                  { day: 'Friday', time: '09:00 AM - 02:00 PM' },
-                ].map(slot => (
-                  <li key={slot.day} className="list-group-item d-flex justify-content-between fs-14">
-                    <span className="text-muted">{slot.day}</span>
-                    <span className="fw-semibold">{slot.time}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
+          <DoctorSchedule key={doctor.id} doctorId={Number(doctor.id.replace(/^DOC-/, ""))} />
 
           <div className="card border-0 shadow-sm">
             <div className="card-body p-3">
@@ -465,7 +396,7 @@ export default function DoctorProfile() {
                       <label className="form-label fw-medium">Department</label>
                       <select className="form-select" value={editForm.department || ''} onChange={e => setEditForm(f => ({ ...f, department: e.target.value }))}>
                         <option value="">Select</option>
-                        {['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics', 'General Medicine', 'Oncology', 'Radiology', 'Dermatology', 'ENT', 'Psychiatry'].map(d => <option key={d}>{d}</option>)}
+                        {departments.map(d => <option key={d}>{d}</option>)}
                       </select>
                     </div>
                     <div className="col-md-6">

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useAuthStore } from "../../store";
 import { useEffect, useState } from "react";
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 
 const SBadge = ({ s }: { s: string }) => {
   const m: Record<string, string> = {
@@ -27,7 +27,6 @@ export default function LabDashboard() {
   const [testCategories, setTestCategories] = useState<any[]>([]);
   const [monthlyTotal, setMonthlyTotal] = useState(0);
 
-  const API = "http://localhost:4000";
 
   useEffect(() => {
     fetchDashboard();
@@ -42,7 +41,7 @@ export default function LabDashboard() {
   const fetchDashboard = async () => {
     try {
 
-      const res = await axios.get(`${API}/labtest/dashboarddata`);
+      const res = await axios.get(`/labtest/dashboarddata`);
 
       setStats({
         today: res.data.stats.today,

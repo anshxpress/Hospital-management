@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import axios from '@/utils/axiosInstance'
 import { useParams, Link } from "react-router-dom";
 
 export default function TestRequestDetails() {
@@ -7,7 +7,6 @@ export default function TestRequestDetails() {
   const { testid } = useParams();
   const [test, setTest] = useState<any>(null);
 
-  const API = "http://localhost:4000";
 
   useEffect(() => {
     fetchTest();
@@ -17,7 +16,7 @@ export default function TestRequestDetails() {
 
     try {
 
-      const res = await axios.get(`${API}/labtest/gettest/${testid}`);
+      const res = await axios.get(`/labtest/gettest/${testid}`);
 
       setTest(res.data);
 

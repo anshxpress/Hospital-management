@@ -1,5 +1,6 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useState } from "react"
-import axios from "axios"
+import axios from '@/utils/axiosInstance'
 
 type Discharge = {
   discharge_id: number
@@ -12,7 +13,6 @@ type Discharge = {
 
 export default function AdminIPDDischarges() {
 
-  const API = import.meta.env.VITE_API_BASE_URL
 
   const [discharges, setDischarges] = useState<Discharge[]>([])
   const [loading, setLoading] = useState(true)
@@ -23,7 +23,7 @@ export default function AdminIPDDischarges() {
 
   const fetchDischarges = async () => {
     try {
-      const res = await axios.get(`${API}/api/ipd/discharges`)
+      const res = await axios.get(`/api/ipd/discharges`)
       setDischarges(res.data || [])
     } catch (err) {
       setDischarges([])
@@ -45,7 +45,7 @@ export default function AdminIPDDischarges() {
         <table className="table table-hover">
           <thead>
             <tr>
-              <th>Discharge ID</th>
+              <th>Admission ID</th>
               <th>Patient</th>
               <th>Doctor</th>
               <th>Admission Date</th>
@@ -97,9 +97,7 @@ export default function AdminIPDDischarges() {
                 </td>
 
                 <td>
-                  <button className="btn btn-sm btn-outline-primary">
-                    View
-                  </button>
+                  <Link className="btn btn-sm btn-outline-primary" to={`/admin/ipd/${d.discharge_id}`}>View</Link>
                 </td>
               </tr>
             ))}
