@@ -6,12 +6,20 @@ type Schedule = {
   slotDuration: number, isOPD: boolean
 }
 
-export default function DoctorSchedule({ doctorId }: { doctorId: number }) {
+export default function DoctorSchedule({ doctorId, self=false }: { doctorId: number, self?:boolean }) {
   const [rows, setRows] = useState<Schedule[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   async function load() {
+    if (self) {
+      const {data}=await api.get('/api/clinical/schedule')
+      setRows(data.data.filter((s:{is_opd:number,is_ipd:number})=>s.is_opd && !s.is_ipd)
+        .map((s:{schedule_id:number,day_of_week:string,start_time:string,end_time:string,slot_duration:number})=>({
+          id:s.schedule_id,doctorId,day:s.day_of_week,startTime:s.start_time,endTime:s.end_time,slotDuration:s.slot_duration,isOPD:true
+        })))
+      return
+    }
     const { data } = await api.get<{data: Schedule[]}>('/api/schedules')
     setRows(data.data.filter(row => row.doctorId === doctorId && row.isOPD))
   }

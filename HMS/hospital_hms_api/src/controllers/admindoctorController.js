@@ -13,6 +13,8 @@ const getAllDoctors = async (req, res) => {
     try {
         const [doctors] = await db.promise().query(`
             SELECT d.*, dept.department_name,
+              (SELECT ROUND(AVG(r.rating),1) FROM visit_reviews r JOIN appointments v USING(appointment_id)
+                 WHERE v.doctor_id=d.doctor_id) AS average_rating,
               (SELECT COUNT(DISTINCT a.patient_id) FROM appointments a WHERE a.doctor_id=d.doctor_id AND a.status='Completed') AS patient_count
             FROM doctors d 
             LEFT JOIN departments dept ON d.department_id = dept.department_id 
@@ -31,7 +33,7 @@ const getAllDoctors = async (req, res) => {
                 specialization: doc.specialization,
                 department: doc.department_name || doc.department_id?.toString() || 'General',
                 avatar: doc.profile_image || 'default-doctor.jpg',
-                rating: 0,
+                rating: Number(doc.average_rating || 0),
                 totalPatients: doc.patient_count,
                 available: doc.isactive === 1 && doc.is_opd_available === 1,
                 email: doc.email,
@@ -69,6 +71,8 @@ const getDoctorById = async (req, res) => {
 
         const [rows] = await db.promise().query(`
             SELECT d.*, dept.department_name,
+              (SELECT ROUND(AVG(r.rating),1) FROM visit_reviews r JOIN appointments v USING(appointment_id)
+                 WHERE v.doctor_id=d.doctor_id) AS average_rating,
               (SELECT COUNT(DISTINCT a.patient_id) FROM appointments a WHERE a.doctor_id=d.doctor_id AND a.status='Completed') AS patient_count
             FROM doctors d 
             LEFT JOIN departments dept ON d.department_id = dept.department_id 
@@ -93,7 +97,7 @@ const getDoctorById = async (req, res) => {
             specialization: doc.specialization,
             department: doc.department_name || doc.department_id?.toString() || 'General',
             avatar: doc.profile_image || 'default-doctor.jpg',
-            rating: 0,
+            rating: Number(doc.average_rating || 0),
             totalPatients: doc.patient_count,
             available: doc.isactive === 1 && doc.is_opd_available === 1,
             email: doc.email,

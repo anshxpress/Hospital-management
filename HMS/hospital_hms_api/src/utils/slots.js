@@ -38,6 +38,8 @@ async function available(conn, doctor, date, exclude = 0, patient = null, lock =
     `SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d') AS today, TIME_FORMAT(NOW(),'%H:%i') AS nowTime
      FROM doctors WHERE doctor_id=? AND isactive=1 AND is_deleted=0 AND is_opd_available=1` + (lock ? ' FOR UPDATE' : ''), [doctor]);
   if (!row || row.today > date) return new Map();
+  const [leave] = await conn.query("SELECT id FROM doctor_leave WHERE doctor_id=? AND status='Approved' AND ? BETWEEN start_date AND end_date",[doctor,date]);
+  if (leave.length) return new Map();
   const [schedules] = await conn.query(
     `SELECT start_time,end_time,slot_duration,break_start,break_end,max_patients FROM doctor_schedules
      WHERE doctor_id=? AND is_opd=1 AND isactive=1 AND LOWER(day_of_week)=LOWER(DAYNAME(?))`, [doctor,date]);

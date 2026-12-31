@@ -64,6 +64,11 @@ export default function ViewPatient() {
           <span>{[patient.mobile, patient.alternate_mobile, patient.email].filter(Boolean).join(' · ')}</span>
         </div>
         <div className="d-flex gap-2">
+          {role === 'doctor' && <>
+            <Link className="btn btn-primary" to={'/doctor/records?patient='+id}>Medical records</Link>
+            <Link className="btn btn-light" to={'/doctor/appointments?patient='+id}>Visits</Link>
+            <Link className="btn btn-light" to={'/doctor/lab?patient='+id}>Lab results</Link>
+          </>}
           {role === 'admin' && <Link className="btn btn-primary" to={'/admin/appointments/new?patient=' + id}>Book appointment</Link>}
           <Link className="btn btn-outline-primary" to="insurance">Add insurance</Link>
         </div>

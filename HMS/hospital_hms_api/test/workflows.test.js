@@ -357,6 +357,7 @@ test('HMS workflows on disposable MySQL', { timeout: 120000 }, async t => {
       await request('GET','/auth/refresh',401);
       await request('POST','/auth/login',200,{usernameOrEmail:email,password:reset.password});
     });
+    await require('./clinical')(t,sql,request,login,base);
   } finally {
     server.close();
     await db.promise().end();

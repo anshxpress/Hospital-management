@@ -15,7 +15,7 @@ import {
   AdminLayout,       AdminDashboard,    AdminDoctors,          AdminDoctorProfile,
   AdminAppointments, AdminBookAppointment, AdminEditAppointment,
   OTList, OTForm, OTEquipmentList, OTEquipmentForm,
-  DoctorLayout,      DoctorDashboard,
+  DoctorLayout,      DoctorDashboard, DoctorPortal, DoctorLeave,
   PatientLayout,     PatientDashboard,
   ReceptionistLayout,ReceptionistDashboard, PatientList, AddPatient, AppointmentList, BookAppointment, EditAppointment, CheckIn,
   PharmacyLayout,    PharmacyDashboard, Inventory,
@@ -114,7 +114,7 @@ export default function App() {
               <Route path="staffs"              element={<StarterPage />} />
               <Route path="departments"         element={<StarterPage />} />
               <Route path="attendance"          element={<StarterPage />} />
-              <Route path="leaves"              element={<StarterPage />} />
+              <Route path="leaves"              element={<DoctorLeave />} />
               <Route path="holidays"            element={<StarterPage />} />
               <Route path="payroll"             element={<StarterPage />} />
               <Route path="hrm/departments" element={<Departments />} />
@@ -150,18 +150,19 @@ export default function App() {
             <Route path="/doctor" element={<DoctorLayout />}>
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard"       element={<DoctorDashboard />} />
-              <Route path="appointments"    element={<StarterPage />} />
               <Route path="patients" element={<Patients />} />
-              <Route path="patients/:id"    element={<ViewPatient />} />
+              <Route path="patients/:id" element={<ViewPatient />} />
               <Route path="patients/:id/insurance" element={<AddInsurance />} />
-              <Route path="prescriptions"   element={<StarterPage />} />
-              <Route path="schedule"        element={<StarterPage />} />
-              <Route path="leaves"          element={<StarterPage />} />
-              <Route path="records"         element={<StarterPage />} />
-              <Route path="lab"             element={<StarterPage />} />
-              <Route path="reviews"         element={<StarterPage />} />
-              <Route path="notifications"   element={<StarterPage />} />
-              <Route path="settings"        element={<StarterPage />} />
+              <Route path="appointments" element={<DoctorPortal />} />
+              <Route path="consultations/:id" element={<DoctorPortal />} />
+              <Route path="prescriptions" element={<DoctorPortal />} />
+              <Route path="schedule" element={<DoctorPortal />} />
+              <Route path="leaves" element={<DoctorPortal />} />
+              <Route path="records" element={<DoctorPortal />} />
+              <Route path="lab" element={<DoctorPortal />} />
+              <Route path="reviews" element={<DoctorPortal />} />
+              <Route path="notifications" element={<DoctorPortal />} />
+              <Route path="settings" element={<DoctorPortal />} />
             </Route>
           </Route>
 

@@ -49,6 +49,8 @@ export const OTEquipmentForm     = lazy(() => import(/* webpackChunkName:"admin"
 
 // ─── Doctor bundle ──────────────────────────────────────────────────────────
 export const DoctorLayout        = lazy(() => import(/* webpackChunkName:"doctor" */ '../components/layout/DoctorLayout'))
+export const DoctorPortal = lazy(() => import('../pages/doctor/DoctorPortal'))
+export const DoctorLeave = lazy(() => import('../pages/doctor/LeaveRequests'))
 export const DoctorDashboard     = lazy(() => import(/* webpackChunkName:"doctor" */ '../pages/doctor/DoctorDashboard'))
 
 // ─── Patient bundle ─────────────────────────────────────────────────────────

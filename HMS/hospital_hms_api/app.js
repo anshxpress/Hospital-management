@@ -48,6 +48,7 @@ app.get('/', (_req, res) => res.json({ success: true }));
 app.use(['/auth', '/api/auth'], require('./src/routes/authRoutes'));
 app.post(['/users/login', '/users/user-login'], auth.login);
 app.use(verifyJWT);
+app.use('/api/clinical',require('./src/routes/clinical'));
 app.get('/api/dashboard', require('./src/controllers/dashboard'));
 
 function mount(paths, name, read = [], write = []) {
@@ -81,7 +82,7 @@ mount(['/labtest', '/api/lab'], 'labTest', ['LAB'], ['LAB']);
 mount('/api/ipd', 'ipdRoutes');
 mount('/insurance', 'insurance', ['INSURANCE', 'DOCTOR'], ['INSURANCE', 'DOCTOR']);
 mount('/api/departments', 'departmentRoutes', ['HR']);
-mount('/api/schedules', 'doctorSchedules', reception);
+mount('/api/schedules', 'doctorSchedules', reception, ['DOCTOR']);
 mount(['/ots', '/api/ots'], 'otRoutes');
 mount(['/ot-equipments', '/api/ot-equipments'], 'otEquipmentRoutes');
 

@@ -10,9 +10,11 @@ const plans = {
   DOCTOR: {
     counts: `SELECT COUNT(DISTINCT p.patient_id) AS patients, COUNT(a.appointment_id) AS visits,
       COUNT(IF(a.appointment_date=CURDATE(),1,NULL)) AS today ${assigned}
-      LEFT JOIN appointments a ON a.patient_id=p.patient_id ${ongoing} ${scope}`,
+      LEFT JOIN doctor_accounts m ON m.user_id=x.user_id
+      LEFT JOIN appointments a ON a.doctor_id=m.doctor_id AND a.patient_id=p.patient_id ${ongoing} ${scope}`,
     rows: `SELECT p.patient_id,p.full_name AS patient, DATE_FORMAT(MIN(TIMESTAMP(a.appointment_date,a.appointment_time)),'%Y-%m-%d %H:%i') AS next_visit
-      ${assigned} LEFT JOIN appointments a ON a.patient_id=p.patient_id ${ongoing} ${scope}
+      ${assigned} LEFT JOIN doctor_accounts m ON m.user_id=x.user_id
+      LEFT JOIN appointments a ON a.doctor_id=m.doctor_id AND a.patient_id=p.patient_id ${ongoing} ${scope}
       GROUP BY p.patient_id,p.full_name ORDER BY next_visit IS NULL,next_visit,p.patient_id LIMIT 10`
   },
   PATIENT: {

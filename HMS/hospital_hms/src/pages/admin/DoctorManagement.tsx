@@ -19,7 +19,7 @@ const emptyForm = {
   certifications: [] as string[],
   awards: [] as { title: string; year: string }[],
   avatar: 'default-doctor.jpg',
-  rating: 5,
+  rating: 0,
   totalPatients: 0,
 }
 
@@ -361,9 +361,9 @@ export default function DoctorManagement() {
 
                   <div className="mb-3">
                     {Array.from({ length: 5 }).map((_, i) => (
-                      <i key={i} className={`ti ti-star${i < doc.rating ? '-filled text-warning' : ' text-muted'} fs-14`}></i>
+                      <i key={i} className={`ti ti-star${i < Math.round(doc.rating) ? '-filled text-warning' : ' text-muted'} fs-14`}></i>
                     ))}
-                    <span className="ms-2 fs-13 text-muted">{doc.rating ? doc.rating + '.0' : 'Unrated'}</span>
+                    <span className="ms-2 fs-13 text-muted">{doc.rating ? doc.rating.toFixed(1) : 'Unrated'}</span>
                   </div>
 
                   <div className="d-grid gap-2">

@@ -86,7 +86,7 @@ function Topbar() {
           </button>
 
           {/* Notifications */}
-          <div className="dropdown">
+          {user?.role==='doctor' ? <Link aria-label="Doctor notifications" className="topbar-link btn btn-icon" to="/doctor/notifications"><i className="ti ti-bell fs-16" /></Link> : <div className="dropdown">
             <button className="topbar-link btn btn-icon dropdown-toggle drop-arrow-none position-relative"
               data-bs-toggle="dropdown" data-bs-offset="0,24">
               <i className="ti ti-bell-check fs-16 animate-ring"></i>
@@ -105,7 +105,7 @@ function Topbar() {
                 <a href="#" className="text-primary fs-13 text-decoration-underline">View All</a>
               </div>
             </div>
-          </div>
+          </div>}
 
           {/* User */}
           <div className="dropdown profile-dropdown d-flex align-items-center">
@@ -124,12 +124,9 @@ function Topbar() {
                   <span className="d-block fs-12 text-muted">{user?.email}</span>
                 </div>
               </div>
-              <a href="#" className="dropdown-item">
-                <i className="ti ti-user-circle me-2"></i>My Profile
-              </a>
-              <a href="#" className="dropdown-item">
-                <i className="ti ti-settings me-2"></i>Settings
-              </a>
+              {user?.role==='doctor' ? <Link className="dropdown-item" to="/doctor/settings">Profile and preferences</Link> : <>
+              <a href="#" className="dropdown-item"><i className="ti ti-user-circle me-2"></i>My Profile</a>
+              <a href="#" className="dropdown-item"><i className="ti ti-settings me-2"></i>Settings</a></>}
               <div className="dropdown-divider"></div>
               <button onClick={handleLogout} className="dropdown-item text-danger border-0 bg-transparent w-100 text-start">
                 <i className="ti ti-logout me-2"></i>Sign Out

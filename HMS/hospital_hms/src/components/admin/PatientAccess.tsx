@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import DoctorLink from './DoctorLink'
 import api from '@/utils/axiosInstance'
 
 export type Account = { user_id: number, full_name: string, user_type: string, email: string }
@@ -50,6 +51,7 @@ export default function PatientAccess({ account, close }: { account: Account, cl
       <button className="btn-close" aria-label="Close access settings" onClick={close} />
     </div>
     <p>{account.email}</p>
+    {account.user_type==='DOCTOR' && <DoctorLink userId={account.user_id} changed={()=>setAssigned([])} />}
     {error && <p role="alert" className="text-danger">{error}</p>}
     <div className="d-flex gap-2 mb-3">
       <select disabled={busy} aria-label="Patient to assign" className="form-select" value={selected} onChange={e => setSelected(e.target.value)}>

@@ -119,7 +119,15 @@ const change = handler(async (req,res) => {
             if (!row) throw new RequestError(404,'Schedule not found');
             doctor = row.doctor_id;
         }
-        const [[exists]] = await conn.query('SELECT doctor_id FROM doctors WHERE doctor_id=? AND is_deleted=0 FOR UPDATE',[doctor]);
+        if (req.user.user_type==='DOCTOR') {
+            const [[linked]] = await conn.query('SELECT doctor_id FROM doctor_accounts WHERE user_id=? AND doctor_id=? FOR UPDATE',[req.user.user_id,doctor]);
+            if (!linked || (values && (!values.is_opd || values.is_ipd))) throw new RequestError(403,'Only your own outpatient hours can be changed');
+            if (!create) {
+                const [[own]] = await conn.query('SELECT schedule_id FROM doctor_schedules WHERE schedule_id=? AND is_opd=1 AND is_ipd=0',[id]);
+                if (!own) throw new RequestError(403,'Contact administration to change inpatient hours');
+            }
+        }
+        const [[exists]] = await conn.query('SELECT doctor_id FROM doctors WHERE doctor_id=? AND isactive=1 AND is_deleted=0 FOR UPDATE',[doctor]);
         if (!exists) throw new RequestError(404,'Doctor not found');
         if (remove) {
             await conn.query('UPDATE doctor_schedules SET isactive=0 WHERE schedule_id=?',[id]);

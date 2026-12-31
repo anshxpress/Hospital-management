@@ -206,7 +206,7 @@ export default function DoctorProfile() {
                   </div>
                   <div className="col-sm-3 col-6">
                     <div className="p-3 bg-light rounded text-center">
-                      <h4 className="mb-0 fw-bold">{doctor.rating ? doctor.rating + '.0' : 'Unrated'}</h4>
+                      <h4 className="mb-0 fw-bold">{doctor.rating ? doctor.rating.toFixed(1) : 'Unrated'}</h4>
                       <small className="text-muted">Avg Rating</small>
                     </div>
                   </div>

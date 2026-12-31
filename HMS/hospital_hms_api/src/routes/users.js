@@ -111,6 +111,7 @@ router.put('/update-users/:user_id', handler(async (req, res) => {
         if (email !== user.email) fields.email_verified = 0;
         await conn.query('UPDATE users SET ? WHERE user_id=?', [fields, user_id]);
         const changedRole = user_type && user_type !== user.user_type;
+        if (changedRole) await conn.query('DELETE FROM doctor_accounts WHERE user_id=?',[user_id]);
         if (changedRole) await conn.query('DELETE FROM patient_access WHERE user_id=?', [user_id]);
         if (changedRole || password || isactive === 2 || email !== user.email) {
             await conn.query('DELETE FROM password_resets WHERE user_id=?',[user_id]);
@@ -392,6 +393,7 @@ const changeAccountStatus = handler(async (req, res) => {
         if (!result.affectedRows) throw new RequestError(404, 'User not found');
         if (status !== 1) await conn.query('DELETE FROM password_resets WHERE user_id=?',[id]);
         if (status !== 1) await conn.query('UPDATE refresh_tokens SET is_revoked=1 WHERE user_id=?', [id]);
+        if (deleted) await conn.query('DELETE FROM doctor_accounts WHERE user_id=?',[id]);
         if (deleted) await conn.query('DELETE FROM patient_access WHERE user_id=?', [id]);
     });
     res.json({ success:true, status:200, message:'User status updated successfully' });

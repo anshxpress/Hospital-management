@@ -77,6 +77,8 @@ const updateStatus = handler(async (req, res) => {
   const today = ['Checked In', 'Waiting', 'Completed'].includes(status);
   const [result] = await db.promise().query(
     'UPDATE appointments SET status=? WHERE appointment_id=? AND status IN (?)' +
+    (['Cancelled','Completed','No Show'].includes(status) ?
+      ' AND NOT EXISTS (SELECT 1 FROM consultations c WHERE c.appointment_id=appointments.appointment_id)' : '') +
     (today ? ' AND appointment_date=CURDATE()' : status === 'No Show' ? ' AND appointment_date<=CURDATE()' : ''),
     [status, req.params.id, transitions[status]]);
   if (!result.affectedRows) throw new RequestError(409, 'Appointment status or date does not allow this change');

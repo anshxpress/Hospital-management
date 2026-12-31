@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core'
 
 const api = createRequire(new URL('../../hospital_hms_api/package.json', import.meta.url))
 
-test('Sprint 2 in Chrome with an isolated API and MySQL', { timeout: 180000 }, async t => {
+test('Sprint 3 in Chrome with an isolated API and MySQL', { timeout: 180000 }, async t => {
   const sql = await api('./test/mysql')(t)
   const password = 'example-test-password'
   const hash = await api('bcryptjs').hash(password + process.env.SECRET_KEY, 4)
@@ -18,7 +18,7 @@ test('Sprint 2 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
   }
   await sql.query(`
     INSERT INTO departments (department_name,department_code) VALUES ('General','GEN');
-    INSERT INTO doctors (full_name,specialization,department_id) VALUES ('Doctor Example','General',1);
+    INSERT INTO doctors (full_name,specialization,department_id,license_number) VALUES ('Doctor Example','General',1,'REG-100');
     INSERT INTO patients (full_name,mobile,email) VALUES ('First Example','1000000000','one@example.invalid');
     INSERT INTO wards (ward_name,ward_type,floor_number) VALUES ('Example Ward','General',1);
     INSERT INTO rooms (ward_id,room_number,total_beds,status) VALUES (1,'R1',2,'AVAILABLE');
@@ -285,6 +285,92 @@ test('Sprint 2 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
       await page.locator('[name=bed_id]').selectOption('1')
     }))
 
+    await t.test('admin links doctor and grants patient access',()=>run('admin',async page=>{
+      await page.goto('/admin/users')
+      await page.getByRole('button',{name:'Patient access'}).click()
+      await page.getByLabel('Doctor profile').selectOption('1')
+      await page.getByRole('button',{name:'Link profile'}).click()
+      await page.getByText('Profile linked.').waitFor()
+      await page.getByLabel('Patient to assign').selectOption('1')
+      await page.getByRole('button',{name:'Grant access'}).click()
+      await page.getByRole('button',{name:'Remove access'}).waitFor()
+    }))
+
+    await t.test('doctor drafts, orders, reloads, signs, prints and appends a correction',()=>run('doctor',async page=>{
+      await page.getByText('Open appointments').click()
+      await page.getByText('Start consultation').click()
+      for (const [name,value] of Object.entries({complaint:'Example complaint',diagnosis:'Example assessment',plan:'Example plan'})) {
+        await page.locator('[name='+name+']').fill(value)
+      }
+      await page.getByText('Add medicine',{exact:true}).click()
+      for (const label of ['Medicine and strength','Dose','Route','Frequency','Duration']) {
+        await page.getByLabel(label,{exact:true}).fill('Example '+label)
+      }
+      await page.getByRole('button',{name:'Save draft'}).click()
+      await page.getByText('Draft saved.',{exact:true}).waitFor()
+      await page.reload()
+      await page.locator('[name=testname]').fill('Clinical example')
+      await page.locator('[name=testcategory]').fill('Example')
+      await page.getByRole('button',{name:'Order test'}).click()
+      await page.getByText('Order sent to the lab.').waitFor()
+      await page.getByRole('button',{name:'Sign and complete visit'}).click()
+      await page.getByText('Example assessment',{exact:true}).waitFor()
+      await page.evaluate(()=>{window.print=()=>{
+        const rx=document.querySelector('.printing-prescription')
+        document.title=rx?.textContent.includes('Example Medicine and strength') &&
+          !rx.textContent.includes('Example assessment') ? 'Print requested' : 'Invalid print'
+      }})
+      await page.getByRole('button',{name:'Print prescription'}).click()
+      await page.waitForFunction(()=>document.title==='Print requested')
+      await page.getByRole('button',{name:'Add correction'}).click()
+      await page.locator('textarea[name=note]').fill('Correction example')
+      await page.getByRole('button',{name:'Confirm',exact:true}).click()
+      await page.getByText('Correction example',{exact:true}).waitFor()
+      await page.goto('/doctor/prescriptions')
+      await page.getByText(/Example Medicine and strength/).waitFor()
+      await page.goto('/doctor/schedule')
+      await page.getByText(/15 min slots/).waitFor()
+      await page.goto('/doctor/settings')
+      await page.getByLabel('Default appointment view').selectOption('All')
+      await page.getByRole('button',{name:'Save preferences'}).click()
+      await page.getByText('Preferences saved.').waitFor()
+      await page.goto('/doctor/leaves')
+      await page.getByLabel('Start date').fill('2099-02-01')
+      await page.getByLabel('End date').fill('2099-02-01')
+      await page.getByLabel('Reason').fill('Example request')
+      await page.getByRole('button',{name:'Request leave'}).click()
+      await page.getByText('Pending',{exact:true}).waitFor()
+    }))
+
+    await t.test('admin approves leave',()=>run('admin',async page=>{
+      await page.goto('/admin/leaves')
+      await page.getByRole('button',{name:'Approve'}).click()
+      await page.getByText('Approved',{exact:true}).waitFor()
+    }))
+
+    await t.test('lab completes the doctor order',()=>run('lab',async page=>{
+      const [[order]]=await sql.query('SELECT testid FROM clinical_orders')
+      await page.goto('/lab/results/new?testid='+order.testid)
+      await page.locator('[name=performedby]').fill('Test staff')
+      await page.locator('[name=reportdate]').fill('2099-01-05')
+      await page.locator('[name=report]').setInputFiles({name:'clinical.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nSynthetic\n%%EOF')})
+      await page.getByRole('button',{name:'Save Result'}).click()
+      await page.waitForURL('/lab/dashboard')
+    }))
+
+    await t.test('doctor reviews the authenticated result from notifications',()=>run('doctor',async page=>{
+      await page.goto('/doctor/notifications')
+      await page.getByText(/Result ready/).click()
+      const download=page.waitForEvent('download')
+      await page.getByRole('button',{name:'Download PDF'}).click()
+      assert.match((await download).suggestedFilename(),/^report-\d+\.pdf$/)
+      await page.getByRole('button',{name:'Mark reviewed'}).click()
+      await page.getByText('Review recorded.').waitFor()
+      await page.reload()
+      await page.locator('tbody').getByText(/Reviewed/).waitFor()
+      assert.equal(await page.getByRole('button',{name:'Mark reviewed'}).count(),0)
+    }))
+
     for (const role of ['PHARMACY','HR','PATIENT','INSURANCE']) {
       await sql.query('INSERT INTO users(username,full_name,email,password_hash,user_type) VALUES (?,?,?,?,?)',
         [role,'Test '+role,role.toLowerCase()+'@example.invalid',hash,role])
@@ -315,6 +401,18 @@ test('Sprint 2 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
         await page.getByRole('heading',{name:section,exact:true}).waitFor()
       }))
     }
+
+    await sql.query("INSERT INTO patient_access(user_id,user_type,patient_id) SELECT user_id,user_type,1 FROM users WHERE user_type='PATIENT'")
+    await t.test('linked patient reviews a completed visit',()=>run('patient',async page=>{
+      await page.locator('[name=rating]').selectOption('5')
+      await page.locator('[name=feedback]').fill('Example feedback')
+      await page.getByRole('button',{name:'Submit review'}).click()
+      await page.getByText('Thank you for your feedback.').waitFor()
+    }))
+    await t.test('doctor sees submitted feedback',()=>run('doctor',async page=>{
+      await page.goto('/doctor/reviews')
+      await page.getByText('Example feedback').waitFor()
+    }))
 
     await t.test('request a recovery email and sign in with the new password',()=>run('hr',async page=>{
       await sql.query("UPDATE users SET email_verified=1 WHERE user_type='HR'")
