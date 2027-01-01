@@ -1,4 +1,24 @@
 node_modules
 npm-debug.log
-# .env
+.env
+.env.*
+*.local
 .git
+.hms.local
+*.local.*
+*.env
+*.key
+*.pem
+*.pfx
+*.p12
+.npmrc
+src/uploads
+src/logs
+logs
+backups
+exports
+*.csv
+*.xlsx
+*.zip
+*.sql
+!scripts/*.sql
