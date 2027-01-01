@@ -6,6 +6,8 @@
   "scripts": {
     "start": "nodemon app.js",
     "debug": "node --inspect-brk app.js",
+    "demo": "node scripts/demo.js",
+    "local": "node scripts/local.cjs",
     "db:check": "node scripts/check_schema.js",
     "test": "node --test test/workflows.test.js"
   },

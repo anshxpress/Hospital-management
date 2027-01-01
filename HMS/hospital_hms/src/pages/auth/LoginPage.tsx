@@ -1,10 +1,15 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuthStore, ROLE_HOME } from '../../store'
+const demoLogin = 'http://127.0.0.1:5184/login'
+const isDemo = import.meta.env.VITE_HMS_DEMO === '1'
+const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+
 export default function LoginPage() {
   const { login, isLoading, error, isAuthenticated, user, clearError } = useAuthStore()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
+  const demoOnly = !isDemo && email.trim().toLowerCase().endsWith('@demo.invalid')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
@@ -25,7 +30,7 @@ export default function LoginPage() {
   const handleSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault()
     clearError()
-    if (!validate()) return
+    if (demoOnly || !validate()) return
     const ok = await login(email, password)
     if (ok) {
       const fresh = useAuthStore.getState().user
@@ -43,10 +48,18 @@ export default function LoginPage() {
             <div className="text-center mb-4">
               <img src="/assets/img/logo.svg" alt="Hashedbit Innovations" style={{ maxHeight: 44 }} />
               <h3 className="fw-bold mt-3 mb-1">Sign In</h3>
+              {isDemo && <div className="alert alert-info">Local demo · Use synthetic information only. Data resets on restart.</div>}
               <p className="text-muted fs-14">Enter your email and password</p>
             </div>
 
-            {error && (
+            {demoOnly && (
+              <div role="alert" className="alert alert-info">
+                This account only works in the local demo.{' '}
+                {isLocal && <a className="alert-link" href={demoLogin}>Open local demo</a>}
+              </div>
+            )}
+
+            {!demoOnly && error && (
               <div className="alert alert-danger d-flex align-items-center py-2 mb-3">
                 <i className="ti ti-alert-circle me-2"></i>
                 <span className="fs-14">{error}</span>
@@ -82,7 +95,7 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <button type="submit" className="btn btn-primary w-100 btn-lg fw-semibold" disabled={isLoading}>
+              <button type="submit" className="btn btn-primary w-100 btn-lg fw-semibold" disabled={isLoading || demoOnly}>
                 {isLoading
                   ? <><span className="spinner-border spinner-border-sm me-2"></span>Signing in...</>
                   : <><i className="ti ti-login me-2"></i>Sign In</>

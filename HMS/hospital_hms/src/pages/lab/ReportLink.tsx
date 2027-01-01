@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import api from '@/utils/axiosInstance'
 
-export default function ReportLink({url,id,clinical=false}:{url?:string,id:number,clinical?:boolean}) {
+export default function ReportLink({url,id,clinical=false,patient}:{url?:string,id:number,clinical?:boolean,patient?:number}) {
   const [busy,setBusy] = useState(false)
   if (!url) return <>—</>
   if (/^https?:\/\//i.test(url)) return <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-primary">View</a>
@@ -9,7 +9,7 @@ export default function ReportLink({url,id,clinical=false}:{url?:string,id:numbe
   async function download() {
     setBusy(true)
     try {
-      const res = await api.get((clinical ? '/api/clinical/reports/' : '/api/lab/reports/')+id,{responseType:'blob'})
+      const res = await api.get((patient ? '/api/portal/'+patient+'/reports/' : clinical ? '/api/clinical/reports/' : '/api/lab/reports/')+id,{responseType:'blob'})
       const link = document.createElement('a')
       link.href = URL.createObjectURL(res.data)
       link.download = 'report-'+id+'.pdf'

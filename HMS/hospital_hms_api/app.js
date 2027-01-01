@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
-require('dotenv').config({ path: require('path').join(__dirname, '.env') });
+const { workstation } = require('./src/config/environment');
 const verifyJWT = require('./src/middlwares/verifyJWT');
 const auth = require('./src/controllers/authController');
 const app = express();
@@ -44,10 +44,11 @@ app.use((req, res, next) => {
   next();
 });
 app.use(cookieParser());
-app.get('/', (_req, res) => res.json({ success: true }));
+app.get('/', (_req, res) => res.json(workstation ? { success: true, workspace: 'local' } : { success: true }));
 app.use(['/auth', '/api/auth'], require('./src/routes/authRoutes'));
 app.post(['/users/login', '/users/user-login'], auth.login);
 app.use(verifyJWT);
+app.use('/api/portal',require('./src/routes/patientPortal'));
 app.use('/api/clinical',require('./src/routes/clinical'));
 app.get('/api/dashboard', require('./src/controllers/dashboard'));
 
@@ -94,6 +95,6 @@ if (require.main === module) {
   const missing = required.filter(key => !process.env[key]);
   if (missing.length) throw new Error('Missing environment variables ' + missing.join(', '));
   const port = Number(process.env.PORT || 4000);
-  app.listen(port, () => console.log('HMS API listening on port', port));
+  app.listen(port, workstation ? '127.0.0.1' : undefined, () => console.log('HMS API listening on port', port));
 }
 module.exports = app;

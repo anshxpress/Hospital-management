@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core'
 
 const api = createRequire(new URL('../../hospital_hms_api/package.json', import.meta.url))
 
-test('Sprint 3 in Chrome with an isolated API and MySQL', { timeout: 180000 }, async t => {
+test('Sprint 4 in Chrome with an isolated API and MySQL', { timeout: 180000 }, async t => {
   const sql = await api('./test/mysql')(t)
   const password = 'example-test-password'
   const hash = await api('bcryptjs').hash(password + process.env.SECRET_KEY, 4)
@@ -75,6 +75,32 @@ test('Sprint 3 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
         await context.close()
       }
     }
+
+    await t.test('regular sign-in keeps demo credentials off the API', async () => {
+      const page = await browser.newPage({baseURL:origin})
+      try {
+        page.setDefaultTimeout(9000)
+        const requests = []
+        await page.route('**/*',route=>{
+          const url = new URL(route.request().url())
+          if (url.pathname === '/auth/login') requests.push(url.pathname)
+          return url.origin === origin ? route.continue() : route.abort()
+        })
+        await page.goto('/login')
+        const email = page.locator('input[type=email]')
+        await email.fill('ADMIN@demo.invalid')
+        await page.locator('input[type=password]').fill('synthetic-password')
+        const link = page.getByRole('link',{name:'Open local demo'})
+        assert.equal(await link.getAttribute('href'),'http://127.0.0.1:5184/login')
+        assert.ok(await page.locator('button[type=submit]').isDisabled())
+        await page.locator('form').dispatchEvent('submit')
+        await email.fill('admin@example.invalid')
+        assert.ok(await page.locator('button[type=submit]').isEnabled())
+        assert.deepEqual(requests,[])
+      } finally {
+        await page.close()
+      }
+    })
 
     await t.test('doctor registration requires a supplied number and persists it', () => run('admin', async page => {
       await page.goto('/admin/doctors')
@@ -215,6 +241,8 @@ test('Sprint 3 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
     }))
 
     await t.test('expired session returns to login and clears cached identity', () => run('admin', async page => {
+      // Let both authenticated dashboard requests finish before expiring the session.
+      await page.locator('.content table tbody tr:not(:has(.spinner-border))').first().waitFor()
       await sql.query("UPDATE refresh_tokens SET is_revoked=1 WHERE user_id=(SELECT user_id FROM users WHERE username='ADMIN')")
       const expired = page.waitForResponse(r => r.url() === backend + '/auth/refresh' && r.status() === 401)
       await page.reload()
@@ -412,6 +440,54 @@ test('Sprint 3 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
     await t.test('doctor sees submitted feedback',()=>run('doctor',async page=>{
       await page.goto('/doctor/reviews')
       await page.getByText('Example feedback').waitFor()
+    }))
+
+    await t.test('patient books, reschedules and cancels a visit',()=>run('patient',async page=>{
+      await page.goto('/patient/appointments/new')
+      await page.locator('fieldset select').first().selectOption('1')
+      await page.locator('input[type=date]').fill('2099-01-12')
+      await page.getByRole('button',{name:'09:00',exact:true}).click()
+      await page.getByRole('button',{name:'Confirm booking'}).click()
+      await page.getByRole('link',{name:'Reschedule'}).first().click()
+      await page.getByRole('button',{name:'09:15',exact:true}).click()
+      await page.getByRole('button',{name:'Save new time'}).click()
+      const visit=page.locator('article').filter({hasText:/2099-01-12.*09:15/})
+      await visit.getByRole('button',{name:'Cancel visit'}).click()
+      await visit.getByText(/Cancelled/).waitFor()
+    }))
+    await t.test('patient reads signed records, prints prescription, downloads PDF and saves preferences',()=>run('patient',async page=>{
+      await page.goto('/patient/records')
+      await page.getByText('Example assessment',{exact:true}).waitFor()
+      await page.goto('/patient/prescriptions')
+      await page.getByText('Example Medicine and strength',{exact:true}).waitFor()
+      await page.getByRole('button',{name:'Print',exact:true}).first().click()
+      await page.waitForFunction(()=>document.title==='Print requested')
+      await page.goto('/patient/lab')
+      const download=page.waitForEvent('download')
+      await page.getByRole('button',{name:'Download PDF'}).first().click()
+      assert.match((await download).suggestedFilename(),/^report-\d+\.pdf$/)
+      await page.goto('/patient/settings')
+      await page.getByLabel('Show upcoming visits in notifications').uncheck()
+      await page.getByRole('button',{name:'Save preferences'}).click()
+      await page.getByText('Preferences saved.').waitFor()
+      await page.reload()
+      assert.equal(await page.getByLabel('Show upcoming visits in notifications').isChecked(),false)
+    }))
+    const [bill]=await sql.query("INSERT INTO billing (invoice_number,patient_id,bill_date,total_amount,net_amount,deposit_amount) VALUES('PATIENT-ONE',1,CURDATE(),100,100,0)")
+    await t.test('patient reports a transfer for accounting review',()=>run('patient',async page=>{
+      await page.goto('/patient/payments')
+      const invoice=page.locator('article').filter({hasText:'PATIENT-ONE'})
+      await invoice.getByText('Report a bank transfer').click()
+      await invoice.locator('input[name=amount]').fill('25')
+      await invoice.locator('input[name=reference_code]').fill('DEMO-TEST-0001')
+      await invoice.getByRole('button',{name:'Submit reference'}).click()
+      await invoice.getByText(/DEMO-TEST-0001.*Pending/).waitFor()
+      await invoice.getByText('Balance due Rs. 100.00').waitFor()
+    }))
+    await t.test('accounting confirms the transfer and sees the updated balance',()=>run('accountant',async page=>{
+      await page.goto('/accountant/invoices/'+bill.insertId)
+      await page.getByRole('button',{name:'Confirm receipt'}).click()
+      await page.getByText('Balance due Rs. 75.00').waitFor()
     }))
 
     await t.test('request a recovery email and sign in with the new password',()=>run('hr',async page=>{

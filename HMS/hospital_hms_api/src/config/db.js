@@ -1,4 +1,4 @@
-require('dotenv').config({ path: require('path').join(__dirname, '../../.env') });
+require('./environment');
 const mysql = require('mysql2');
 
 function databasePassword() {

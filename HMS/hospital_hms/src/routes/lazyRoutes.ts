@@ -55,6 +55,7 @@ export const DoctorDashboard     = lazy(() => import(/* webpackChunkName:"doctor
 
 // ─── Patient bundle ─────────────────────────────────────────────────────────
 export const PatientLayout       = lazy(() => import(/* webpackChunkName:"patient"*/ '../components/layout/PatientLayout'))
+export const PatientPortal = lazy(() => import('../pages/patient/PatientPortal'))
 export const PatientDashboard    = lazy(() => import(/* webpackChunkName:"patient"*/ '../pages/patient/PatientDashboard'))
 
 // ─── Receptionist bundle ────────────────────────────────────────────────────

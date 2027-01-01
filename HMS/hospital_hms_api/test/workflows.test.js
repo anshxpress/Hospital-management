@@ -358,6 +358,19 @@ test('HMS workflows on disposable MySQL', { timeout: 120000 }, async t => {
       await request('POST','/auth/login',200,{usernameOrEmail:email,password:reset.password});
     });
     await require('./clinical')(t,sql,request,login,base);
+    await require('./portal')(t,sql,request,login,base);
+    await t.test('an admin can provision a fresh login and the new account can refresh its session', async () => {
+      const admin = await login('ADMIN');
+      const account = {fullName:'New Local User', email:'fresh@hms.test', mobile:'0000000001',
+        password:'synthetic-new-password', role:'RECEPTIONIST'};
+      const created = await request('POST','/users/adduser',200,account,admin);
+      const signed = await request('POST','/auth/login',200,{usernameOrEmail:account.email,password:account.password});
+      assert.equal(signed.data.user.id,String(created.user_id));
+      assert.equal(signed.data.user.role,'receptionist');
+      const restored = await request('GET','/auth/refresh',200);
+      assert.equal(restored.data.user.email,account.email);
+      await request('POST','/auth/logout',200);
+    });
   } finally {
     server.close();
     await db.promise().end();

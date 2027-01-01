@@ -73,6 +73,18 @@ export default function InvoiceDetails() {
   const refund = Number(invoice?.refund_due) > 0;
   const limit = refund ? invoice?.refund_due : invoice?.balance_due;
 
+  const review = async (submission:number,status:'Confirmed'|'Declined') => {
+    if (saving || !id || !window.confirm(status==='Confirmed' ? 'Confirm the transfer has been independently verified against the hospital account and post this payment?' : 'Decline this transfer reference?')) return;
+    setSaving(true);
+    setEntryError('');
+    try {
+      await axiosInstance.put('/api/billing/'+id+'/submissions/'+submission,{status});
+      await loadInvoice();
+    } catch (error:any) {
+      setEntryError(error.response?.data?.message || 'Unable to review payment. Refresh and check the invoice.');
+    } finally { setSaving(false); }
+  };
+
   const record = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving || !id || String(invoice.id) !== id) return;
@@ -121,6 +133,16 @@ export default function InvoiceDetails() {
         </div>
       </div>
 
+      {invoice.submissions?.map((s:{id:number,amount:string,reference_code:string,status:string})=>
+        <div key={s.id} className="card card-body d-print-none">
+          <strong>Transfer reference {s.reference_code} · Rs. {s.amount} · {s.status}</strong>
+          {s.status==='Pending' && <div>
+            <p>Verify the transfer against the hospital account before posting funds.</p>
+            <button disabled={saving} className="btn btn-primary" onClick={()=>review(s.id,'Confirmed')}>Confirm receipt</button>
+            <button disabled={saving} className="btn btn-outline-danger ms-2" onClick={()=>review(s.id,'Declined')}>Decline reference</button>
+            {entryError && <p role="alert" className="text-danger">{entryError}</p>}
+          </div>}
+        </div>)}
       <div className="card" id="invoice-print-area">
         <div className="card-body p-5">
           {/* Header */}
@@ -240,7 +262,7 @@ export default function InvoiceDetails() {
                 <td>{entry.method}</td><td>Rs. {entry.amount}</td>
               </tr>)}</tbody>
             </table>}
-            {Number(limit) > 0 && <form className="d-print-none mb-4" onSubmit={record}>
+            {Number(limit) > 0 && !invoice.submissions?.some((s:{status:string})=>s.status==='Pending') && <form className="d-print-none mb-4" onSubmit={record}>
               <p>Record only money already received or returned.</p>
               <div className="row g-2 align-items-end">
                 <label className="col-md-4">Amount

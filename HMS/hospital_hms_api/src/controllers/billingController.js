@@ -53,7 +53,7 @@ exports.getSources = handler(async (req, res) => {
     res.json({ success:true, data:await sources(db.promise(), patientId) });
 });
 
-const invoiceQuery = `SELECT b.*, p.full_name AS patient_name, d.full_name AS doctor_name,
+const invoiceQuery = `SELECT b.*, EXISTS(SELECT 1 FROM payment_submissions s WHERE s.billing_id=b.id AND s.status='Pending') AS pending_reference, p.full_name AS patient_name, d.full_name AS doctor_name,
     COALESCE(e.received,0) AS received, COALESCE(e.returned,0) AS returned
     FROM billing b JOIN patients p ON p.patient_id=b.patient_id
     LEFT JOIN doctors d ON d.doctor_id=b.doctor_id
@@ -77,7 +77,8 @@ exports.getInvoiceById = handler(async (req, res) => {
         if (!rows.length) throw new RequestError(404, 'Invoice not found');
         const [items] = await conn.query('SELECT * FROM billing_items WHERE billing_id=? ORDER BY id', [req.params.id]);
         const [entries] = await conn.query('SELECT * FROM billing_entries WHERE billing_id=? ORDER BY id', [req.params.id]);
-        return {...rows[0], items, entries, ...entryBalance(rows[0], entries)};
+        const [submissions] = await conn.query("SELECT id,amount,reference_code,status,submitted_at FROM payment_submissions WHERE billing_id=? ORDER BY id DESC",[req.params.id]);
+        return {...rows[0], items, entries, submissions, ...entryBalance(rows[0], entries)};
     });
     res.json({ success:true, data });
 });
@@ -141,11 +142,44 @@ async function lockInvoice(conn, id) {
     return invoice;
 }
 
+async function pending(conn,invoice) {
+    const [[row]]=await conn.query("SELECT * FROM payment_submissions WHERE billing_id=? AND status='Pending' FOR UPDATE",[invoice.id]);
+    return row;
+}
+
+exports.reviewSubmission = handler(async (req,res) => {
+    const decision=req.body.status;
+    if (!validId(req.params.submission) || !['Confirmed','Declined'].includes(decision)) throw new RequestError(400,'Invalid decision');
+    await transaction(async conn=>{
+        const invoice=await lockInvoice(conn,req.params.id);
+        const reference=await pending(conn,invoice);
+        if (!reference || reference.id!==Number(req.params.submission)) throw new RequestError(409,'Reference already reviewed or unavailable');
+        if (decision==='Confirmed') {
+            const [entries]=await conn.query('SELECT * FROM billing_entries WHERE billing_id=?',[invoice.id]);
+            await appendEntry(conn,invoice,entries,{billing_id:invoice.id,kind:'payment',amount:reference.amount,
+                method:'Bank transfer',request_id:'portal-transfer-'+reference.id,recorded_by:req.user.user_id});
+        }
+        await conn.query('UPDATE payment_submissions SET status=?, reviewed_by=?, reviewed_at=NOW() WHERE id=?',[decision,req.user.user_id,reference.id]);
+    });
+    res.json({success:true});
+});
+
+async function appendEntry(conn,invoice,entries,entry) {
+    const current=entryBalance(invoice,entries);
+    const limit=entry.kind==='payment' ? current.balance_due : current.refund_due;
+    if (cents(entry.amount)>cents(limit)) throw new RequestError(409,'Amount exceeds the current '+entry.kind+' due');
+    await conn.query('INSERT INTO billing_entries SET ?', [entry]);
+    const result=entryBalance(invoice,[...entries,entry]);
+    await conn.query('UPDATE billing SET payment_status=?, payment_method=? WHERE id=?',
+        [cents(result.balance_due) ? 'Pending' : 'Paid', entry.method, invoice.id]);
+    return result;
+}
+
 exports.recordEntry = handler(async (req, res) => {
     const { kind, amount, method, request_id } = req.body;
     if (!['payment','refund'].includes(kind) || !money(amount) || !cents(amount) ||
         typeof method !== 'string' || !method.trim() || method.length > 50 ||
-        typeof request_id !== 'string' || !/^[a-zA-Z0-9_-]{8,64}$/.test(request_id)) {
+        typeof request_id !== 'string' || /^portal-transfer-/i.test(request_id) || !/^[a-zA-Z0-9_-]{8,64}$/.test(request_id)) {
         throw new RequestError(400, 'Provide an amount, payment method, entry type and unique request ID');
     }
     const data = await transaction(async conn => {
@@ -158,15 +192,8 @@ exports.recordEntry = handler(async (req, res) => {
             }
             return entryBalance(invoice,entries);
         }
-        const current = entryBalance(invoice, entries);
-        const limit = kind === 'payment' ? current.balance_due : current.refund_due;
-        if (cents(amount) > cents(limit)) throw new RequestError(409, 'Amount exceeds the current ' + kind + ' due');
-        const entry = { billing_id:invoice.id, kind, amount, method:method.trim(), request_id, recorded_by:req.user.user_id };
-        await conn.query('INSERT INTO billing_entries SET ?', [entry]);
-        const result = entryBalance(invoice, [...entries,entry]);
-        await conn.query('UPDATE billing SET payment_status=?, payment_method=? WHERE id=?',
-            [cents(result.balance_due) ? 'Pending' : 'Paid', entry.method, invoice.id]);
-        return result;
+        if (await pending(conn,invoice)) throw new RequestError(409,'Review the submitted payment reference first');
+        return appendEntry(conn,invoice,entries,{billing_id:invoice.id,kind,amount,method:method.trim(),request_id,recorded_by:req.user.user_id});
     });
     res.json({ success:true, data });
 });
@@ -187,7 +214,8 @@ exports.deleteInvoice = handler(async (req, res) => {
     await transaction(async conn => {
         const invoice = await lockInvoice(conn, req.params.id);
         const [entries] = await conn.query('SELECT id FROM billing_entries WHERE billing_id=? LIMIT 1', [invoice.id]);
-        if (entries.length || cents(invoice.deposit_amount) || invoice.payment_status === 'Paid') {
+        const [references]=await conn.query('SELECT id FROM payment_submissions WHERE billing_id=? LIMIT 1',[invoice.id]);
+        if (references.length || entries.length || cents(invoice.deposit_amount) || invoice.payment_status === 'Paid') {
             throw new RequestError(409, 'Cannot delete an invoice with funds applied');
         }
         await conn.query('UPDATE billing SET isactive=0 WHERE id=?', [invoice.id]);

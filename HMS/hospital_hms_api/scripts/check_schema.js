@@ -11,6 +11,8 @@ const required = {
   doctors: 'doctor_id department_id full_name specialization isactive is_deleted is_ipd_available is_opd_available license_number phone_number experience_years qualification profile_image email deleted_at',
   doctor_certifications: 'doctor_id certificate_name',
   doctor_awards: 'doctor_id award_title award_year',
+  patient_preferences: 'user_id default_patient_id appointment_reminders',
+  payment_submissions: 'id billing_id submitted_by amount reference_code status submitted_at reviewed_at reviewed_by',
   doctor_accounts: 'user_id doctor_id linked_by linked_at',
   consultations: 'appointment_id author_id version complaint findings diagnosis plan follow_up medicines started_at signed_at signed_name registration withdrawn_at withdrawn_by withdrawal_reason',
   clinical_addenda: 'id appointment_id author_id note created_at',
@@ -79,7 +81,7 @@ async function checkSchema(db) {
   const [keys] = await db.query(`SELECT TABLE_NAME AS tbl, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS cols
     FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND SUB_PART IS NULL
     GROUP BY TABLE_NAME, INDEX_NAME`);
-  for (const [tbl,cols] of [['doctor_accounts','user_id'],['doctor_accounts','doctor_id'],['consultations','appointment_id'],['clinical_orders','testid'],['visit_reviews','appointment_id'],['password_resets','token_digest'],['medicine_batches','medicine_id,batch_number'],['doctors','license_number'],['billing','invoice_number'],['billing_entries','billing_id,request_id']]) {
+  for (const [tbl,cols] of [['payment_submissions','reference_code'],['doctor_accounts','user_id'],['doctor_accounts','doctor_id'],['consultations','appointment_id'],['clinical_orders','testid'],['visit_reviews','appointment_id'],['password_resets','token_digest'],['medicine_batches','medicine_id,batch_number'],['doctors','license_number'],['billing','invoice_number'],['billing_entries','billing_id,request_id']]) {
     if (!keys.some(key => key.tbl === tbl && key.cols === cols)) problems.push('Missing unique key ' + tbl + '(' + cols + ')');
   }
   return problems;
@@ -88,7 +90,7 @@ async function checkSchema(db) {
 if (require.main === module) {
   const db = require('../src/config/db').promise();
   checkSchema(db).then(problems => {
-    if (!problems.length) console.log('Sprint 3 metadata checks passed for', Object.keys(required).length, 'tables.');
+    if (!problems.length) console.log('Sprint 4 metadata checks passed for', Object.keys(required).length, 'tables.');
     else {
       console.error(problems.join('\n'));
       process.exitCode = 1;

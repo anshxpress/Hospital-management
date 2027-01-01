@@ -16,7 +16,7 @@ import {
   AdminAppointments, AdminBookAppointment, AdminEditAppointment,
   OTList, OTForm, OTEquipmentList, OTEquipmentForm,
   DoctorLayout,      DoctorDashboard, DoctorPortal, DoctorLeave,
-  PatientLayout,     PatientDashboard,
+  PatientLayout,     PatientDashboard, PatientPortal,
   ReceptionistLayout,ReceptionistDashboard, PatientList, AddPatient, AppointmentList, BookAppointment, EditAppointment, CheckIn,
   PharmacyLayout,    PharmacyDashboard, Inventory,
   AccountantLayout,  AccountantDashboard, InvoiceList, InvoiceForm, InvoiceDetails,
@@ -173,15 +173,17 @@ export default function App() {
             <Route path="/patient" element={<PatientLayout />}>
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard"           element={<PatientDashboard />} />
-              <Route path="appointments"        element={<StarterPage />} />
-              <Route path="appointments/new"    element={<StarterPage />} />
-              <Route path="doctors"             element={<StarterPage />} />
-              <Route path="prescriptions"       element={<StarterPage />} />
-              <Route path="records"             element={<StarterPage />} />
-              <Route path="invoices"            element={<StarterPage />} />
-              <Route path="payments"            element={<StarterPage />} />
-              <Route path="notifications"       element={<StarterPage />} />
-              <Route path="settings"            element={<StarterPage />} />
+              <Route path="appointments" element={<PatientPortal />} />
+              <Route path="appointments/new" element={<PatientPortal />} />
+              <Route path="appointments/:id/edit" element={<PatientPortal />} />
+              <Route path="doctors" element={<PatientPortal />} />
+              <Route path="prescriptions" element={<PatientPortal />} />
+              <Route path="records" element={<PatientPortal />} />
+              <Route path="lab" element={<PatientPortal />} />
+              <Route path="invoices" element={<PatientPortal />} />
+              <Route path="payments" element={<PatientPortal />} />
+              <Route path="notifications" element={<PatientPortal />} />
+              <Route path="settings" element={<PatientPortal />} />
             </Route>
           </Route>
 

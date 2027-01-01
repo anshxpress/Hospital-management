@@ -234,7 +234,7 @@ document.addEventListener("DOMContentLoaded", function(e) {
                                             <label for="defaultLayout">
                                                 <span class="d-block mb-2 layout-img">
                                                     <span class="theme-check rounded-circle"><i class="ti ti-check"></i></span>
-                                                    <img src="assets/img/theme/default.svg" alt="img">
+                                                    <svg aria-hidden="true" viewBox="0 0 96 60" width="100%"><rect width="96" height="60" rx="5" fill="#edf1fa"/><path fill="#687fae" d="M4 4h23v52H4z"/><path fill="#bdcce5" d="M31 4h61v10H31zM31 18h61v38H31z"/></svg>
                                                 </span>                                     
                                                 <span class="layout-type">Default</span>
                                             </label>
@@ -246,7 +246,7 @@ document.addEventListener("DOMContentLoaded", function(e) {
                                             <label for="miniLayout">
                                                 <span class="d-block mb-2 layout-img">
                                                 <span class="theme-check rounded-circle"><i class="ti ti-check"></i></span>
-                                                    <img src="assets/img/theme/mini.svg" alt="img">
+                                                    <svg aria-hidden="true" viewBox="0 0 96 60" width="100%"><rect width="96" height="60" rx="5" fill="#edf1fa"/><path fill="#687fae" d="M4 4h9v52H4z"/><path fill="#bdcce5" d="M17 4h75v10H17zM17 18h75v38H17z"/></svg>
                                                 </span>                                    
                                                 <span class="layout-type">Mini</span>
                                             </label>
@@ -258,7 +258,7 @@ document.addEventListener("DOMContentLoaded", function(e) {
                                             <label for="hoverviewLayout">
                                                 <span class="d-block mb-2 layout-img">
                                                 <span class="theme-check rounded-circle"><i class="ti ti-check"></i></span>
-                                                    <img src="assets/img/theme/mini.svg" alt="img">
+                                                    <svg aria-hidden="true" viewBox="0 0 96 60" width="100%"><rect width="96" height="60" rx="5" fill="#edf1fa"/><path fill="#687fae" d="M4 4h9v52H4z"/><path fill="#bdcce5" d="M17 4h75v10H17zM17 18h75v38H17z"/></svg>
                                                 </span>                                    
                                                 <span class="layout-type">Hover View</span>
                                             </label>
@@ -270,7 +270,7 @@ document.addEventListener("DOMContentLoaded", function(e) {
                                             <label for="hiddenLayout">
                                                 <span class="d-block mb-2 layout-img">
                                                 <span class="theme-check rounded-circle"><i class="ti ti-check"></i></span>
-                                                    <img src="assets/img/theme/full-width.svg" alt="img">
+                                                    <svg aria-hidden="true" viewBox="0 0 96 60" width="100%"><rect width="96" height="60" rx="5" fill="#edf1fa"/><path fill="#687fae" d="M4 4h88v10H4z"/><path fill="#bdcce5" d="M4 18h88v38H4z"/></svg>
                                                 </span>                                    
                                                 <span class="layout-type">Hidden</span>
                                             </label>
@@ -282,7 +282,7 @@ document.addEventListener("DOMContentLoaded", function(e) {
                                             <label for="full-widthLayout">
                                                 <span class="d-block mb-2 layout-img">
                                                 <span class="theme-check rounded-circle"><i class="ti ti-check"></i></span>
-                                                    <img src="assets/img/theme/full-width.svg" alt="img">
+                                                    <svg aria-hidden="true" viewBox="0 0 96 60" width="100%"><rect width="96" height="60" rx="5" fill="#edf1fa"/><path fill="#687fae" d="M4 4h88v10H4z"/><path fill="#bdcce5" d="M4 18h88v38H4z"/></svg>
                                                 </span>                                    
                                                 <span class="layout-type">Full Width</span>
                                             </label>

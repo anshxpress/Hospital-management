@@ -83,6 +83,7 @@ export default function InvoiceList() {
                       <td>{new Date(inv.bill_date).toLocaleDateString()}</td>
                       <td className="fw-semibold">Rs. {Number(inv.net_amount).toFixed(2)}</td>
                       <td><SBadge s={inv.payment_status} />
+                        {!!inv.pending_reference && <div className="text-primary">Transfer to review</div>}
                         <div>{inv.needs_review ? 'Review required' : Number(inv.refund_due) > 0
                           ? 'Refund Rs. ' + inv.refund_due : 'Due Rs. ' + inv.balance_due}</div>
                       </td>

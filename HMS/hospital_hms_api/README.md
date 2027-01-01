@@ -1,6 +1,21 @@
-# HMS Sprint 3 development guide
+# HMS Sprint 4 development guide
 
 The Express API and React client now share one session flow. This branch is for development and testing. Review access assignments, the existing database and billing rules before using it with hospital records.
+
+## Persistent workstation installation
+
+From the API directory, open `Start Local HMS.cmd` or run `npm run local` with Node 22, MySQL 8 on PATH and both workspaces' dependencies installed. Keep the terminal open. Use [the regular sign-in page](http://localhost:5173/login) and the new accounts from `.hms.local/accounts.local`. The first launch may take several minutes. The launcher creates the schema through Sprint 4 and nine role accounts. It creates no clinical profiles or patient records.
+
+- MySQL listens on 127.0.0.1 port 3317. The API on port 4000 uses `hms_app` with read and write permissions on `hms_local`. The root password is stored separately for local administration. Keep all of `.hms.local` private, including backups. The credentials file contains initial passwords only.
+- The regular API and schema checker use `.hms.local/app.env` in preference to the original `.env` when this installation exists. Restart any already running API after the first setup. The API root returns `workspace` set to `local` for this configuration. Tests and the disposable demo use separate databases.
+- Create additional logins in **Admin → Users → New User**. Link doctor and patient profiles separately in **Patient access**. Use synthetic data for development. Local email recovery is disabled.
+- Stop with Ctrl+C and use the same launcher after a restart. Account changes and records persist. The launcher never resets an existing database. If startup reports an incomplete installation, preserve it and review the failure before recovery. Removing the local directory would reselect the original configuration.
+
+## Try the isolated demo
+
+With Node 22, MySQL 8 (`mysqld` on PATH) and both workspaces' dependencies installed, open `Start Demo.cmd` or run `npm run demo` here. Wait for the ready message, then open [the local sign-in page](http://127.0.0.1:5184/login). Use the exact address shown. The launcher builds the client and serves both the client and the API on loopback. It creates a separate, disposable MySQL server, with sample patient, doctor, lab and billing data. It never migrates the configured database.
+
+The launcher creates `demo-accounts.local` here with random passwords for all nine roles. This file is excluded from Git and the Docker context. Keep it local. Use only synthetic data and simulated transfer references. Press Ctrl+C to stop. On restart the demo reuses these credentials and resets all records. To regenerate the demo passwords, rename the accounts file while the demo is stopped.
 
 ## Local setup
 
@@ -19,14 +34,30 @@ Use Node 22 and MySQL 8. Run `npm ci` in both `hospital_hms_api` and `hospital_h
 3. Verify `refresh_tokens.id` auto-increments, `token` holds at least 64 characters, `is_revoked` defaults to zero, and the timestamps match the server timezone. Old sessions must sign in again. Test the original login password pepper against a dedicated test account.
 4. Confirm the billing and OT tables are present. If missing, review and run the corresponding migration below. Run `scripts/upgrade_sprint2.sql` on the backed-up staging copy before starting this version. Rerun the current script if you installed the first Sprint 2 changes. It adds nullable snapshots for rates, deposits and appointment durations, a patient registration lock, billing history, password resets, lab reports and inventory tables. If medicine tables already exist, compare their types, keys and constraints with the script first. Existing tables are preserved. It can be run again. MySQL DDL can commit individually, so keep the backup until verification finishes.
 5. Run `scripts/upgrade_sprint3.sql` after Sprint 2. The migration adds doctor account links, consultations, clinical orders, addenda, leave, reviews and preferences. It preserves appointments and does not assign any accounts. Confirm that existing foreign key types match the baseline on staging.
-6. Run `npm run db:check` with the API environment pointing to the staging database. It reads MySQL metadata only and exits with a nonzero status if required tables, columns or selected transaction and length checks fail. It does not inspect patient data or write to the database. Compare status values, data types, indexes, defaults and foreign keys separately. Check booking rules and role assignments before rollout. The application never infers a patient relationship from matching user and patient numbers. No assignments are created by the upgrade. Check historical rows where a legacy patient write produced only a user account.
-7. The API never migrates a database at startup. Apply approved changes separately. If rollout fails, restore the previous build and staging snapshot together before retrying.
+6. Apply `scripts/upgrade_sprint4.sql` after Sprint 3 to create patient preferences and payment submissions. Verify the billing and user key types first.
+7. Run `npm run db:check` with the API environment pointing to the staging database. It reads MySQL metadata only and exits with a nonzero status if required tables, columns or selected transaction and length checks fail. It does not inspect patient data or write to the database. Compare status values, data types, indexes, defaults and foreign keys separately. Check booking rules and role assignments before rollout. The application never infers a patient relationship from matching user and patient numbers. No assignments are created by the upgrade. Check historical rows where a legacy patient write produced only a user account.
+8. The API never migrates a database at startup. The local launcher only provisions its own new data directory. Apply approved changes separately. If rollout fails, restore the previous build and staging snapshot together before retrying.
 
 ### Empty development database
 
-Run `scripts/core.sql` once in the empty database, followed by `scripts/patient_access.sql`. The appointment type column is included. With the development database selected through the local API environment, run `node scripts/migrate_billing.js` and `node scripts/migrate_ot.js`. Then run `scripts/upgrade_sprint2.sql` followed by `scripts/upgrade_sprint3.sql` in the same database and verify with `npm run db:check`. The development baseline includes supporting tables for notices, cities, complaints, profiles, contacts and testimonials. Their UI work remains outside Phase 1.
+Run `scripts/core.sql` once in the empty database, followed by `scripts/patient_access.sql`. The appointment type column is included. With the development database selected through the local API environment, run `node scripts/migrate_billing.js` and `node scripts/migrate_ot.js`. Then run `scripts/upgrade_sprint2.sql` followed by `scripts/upgrade_sprint3.sql` and `scripts/upgrade_sprint4.sql` in the same database and verify with `npm run db:check`. The development baseline includes supporting tables for notices, cities, complaints, profiles, contacts and testimonials. Their UI work remains outside Phase 1.
 
-Provision an administrator through the organization's account setup process. The application expects a bcrypt hash of the password followed by the existing server pepper. No demo account is seeded. The integration tests provision their own temporary accounts automatically.
+Provision an administrator through the organization's account setup process. The application expects a bcrypt hash of the password followed by the existing server pepper. Only the isolated demo launcher creates demo accounts. The integration tests provision their own temporary accounts automatically.
+
+## Sprint 4 patient portal
+
+In **Admin → Users → Patient access**, link each patient or legacy USER account to the appropriate active records after checking identity and authorization. Each portal request checks the account and role against these assignments. Patients can choose their default linked record and turn off upcoming visit reminders in Settings. Notifications are shown in the app.
+
+| Endpoint under `/api/portal` | Behavior |
+| --- | --- |
+| GET /profiles, PUT /:patient/preferences | Linked patients and default profile. Send a boolean `reminders` to save preferences. |
+| GET /:patient/doctors, GET /:patient/slots?doctor=1&date=2099-01-05 | Search outpatient doctors and list free times. Pass the existing visit ID in `exclude` when rescheduling. |
+| GET /:patient/visits, POST /visits, PUT /visits/:id, DELETE /:patient/visits/:id | List, book, reschedule or cancel. Send patient_id, doctor_id, date, time, type and optional notes. Only future scheduled or confirmed visits can be changed. |
+| GET /:patient/records, GET /:patient/labs, GET /:patient/reports/:id | Completed signed visits with prescriptions and amendments, completed tests and authorized PDF downloads. |
+| GET /:patient/notifications, GET /:patient/invoices | Updates, itemized bills, balances, receipts and transfer review history. |
+| POST /:patient/invoices/:id/submissions | Submit `amount` and `reference_code` for an external transfer already made. Only one pending reference per invoice. |
+
+Accounting must check the transfer independently before choosing **Confirm receipt** or **Decline** on the invoice. The API accepts `PUT /api/billing/:id/submissions/:submission` with status `Confirmed` or `Declined`. Only confirmation posts an entry and updates the balance. The application does not collect card details, initiate transfers or connect to a payment provider.
 
 ## Sprint 3 doctor portal
 
@@ -90,7 +121,7 @@ All non-authentication business routes require a current bearer token, active ac
 | --- | --- |
 | Receptionist | Patient registration and editing, appointments, doctor and schedule lookup, cities |
 | Doctor | Assigned patient records and insurance. Clinical portal actions also require an explicit doctor profile link |
-| Patient or legacy USER | Assigned records through /api/patients and their upcoming visits |
+| Patient or legacy USER | Assigned records through /api/patients and /api/portal, self-service appointments, results and billing |
 | Insurance | Assigned patient summaries and insurance |
 | Accountant | Billing, settings lookup, patient summaries and doctor directory |
 | Lab | Laboratory queue, requests, results and history |
@@ -140,4 +171,4 @@ The tests cover session revocation, role enforcement, patient associations, dupl
 
 ### Browser workflows
 
-Run `npm run test:browser` in the client directory after installing both workspaces. The suite uses Playwright Core with installed Chrome. Set `HMS_BROWSER=msedge` to use Edge. A temporary Vite server, Express API and MySQL instance run on loopback with synthetic accounts. The browser blocks external requests. The suite covers scheduling, registration, check-in, insurance, assignments, admissions, discharge, laboratory results, invoice imports, recording a payment, the print request and session handling. The suite covers doctor linking, consultations, signing, prescription print isolation, addenda, leave decisions, lab review, patient feedback, dashboard loading, IPD retry, PDF downloads, stock changes and account recovery. A test-only in-memory mailbox captures reset links. Printing is intercepted so the suite never contacts a printer.
+Run `npm run test:browser` in the client directory after installing both workspaces. The suite uses Playwright Core with installed Chrome. Set `HMS_BROWSER=msedge` to use Edge. A temporary Vite server, Express API and MySQL instance run on loopback with synthetic accounts. The browser blocks external requests. The suite covers scheduling, registration, check-in, insurance, assignments, admissions, discharge, laboratory results, invoice imports, recording a payment, the print request and session handling. The suite covers doctor linking, consultations, signing, prescription print isolation, addenda, leave decisions, lab review, patient feedback, dashboard loading, IPD retry, PDF downloads, stock changes and account recovery. Patient coverage includes booking changes, prescription printing, receipt review by accounting, PDF downloads and saved preferences. A test-only in-memory mailbox captures reset links. Printing is intercepted so the suite never contacts a printer.

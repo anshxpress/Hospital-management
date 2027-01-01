@@ -37,6 +37,11 @@ function saveAppointment(edit) {
     const { id } = req.params;
     const { patient_id, doctor_id, date, time, notes, type = 'General' } = req.body;
     const doctor = doctorId(doctor_id);
+    const selfService = ['PATIENT','USER'].includes(req.user.user_type);
+    if (selfService && (!['General','Follow-up','Consultation','Routine'].includes(type) ||
+        (notes != null && (typeof notes !== 'string' || notes.length>1000)))) {
+      throw new RequestError(400,'Choose a routine visit type and a reason of up to 1000 characters');
+    }
     if (!validId(patient_id) || (edit && !validId(id)) || typeof time !== 'string' || !/^\d\d:\d\d(:00)?$/.test(time) ||
       !['General','Follow-up','Consultation','Emergency','Routine'].includes(type)) {
       throw new RequestError(400, 'Invalid appointment details');
@@ -44,12 +49,24 @@ function saveAppointment(edit) {
     const key = await transaction(async conn => {
       // Acquire both locks before the first snapshot read, even for different doctors.
       const [patients] = await conn.query('SELECT patient_id FROM patients WHERE patient_id=? AND isactive=1 FOR UPDATE', [patient_id]);
-      if (!patients.length) throw new RequestError(404, 'Active patient not found');
+      if (!patients.length) throw new RequestError(404, selfService ? 'Patient not found' : 'Active patient not found');
+      if (selfService) {
+        const [links] = await conn.query(
+          'SELECT patient_id FROM patient_access WHERE patient_id=? AND user_id=? AND user_type=? FOR UPDATE',
+          [patient_id, req.user.user_id, req.user.user_type]);
+        if (!links.length) throw new RequestError(404,'Patient not found');
+        if (edit) {
+          const [visits] = await conn.query(`SELECT appointment_id FROM appointments WHERE appointment_id=? AND patient_id=?
+            AND status IN ('Scheduled','Confirmed') AND TIMESTAMP(appointment_date,appointment_time)>NOW() FOR UPDATE`,[id,patient_id]);
+          if (!visits.length) throw new RequestError(409,'Only upcoming appointments for this patient can be rescheduled');
+        }
+      }
       const times = await available(conn, doctor, date, edit ? id : 0, patient_id, true);
       const duration = times.get(time.slice(0,5));
       if (!duration) throw new RequestError(409, 'Doctor or patient is unavailable. Choose another time.');
       const values = { slot_minutes:duration, patient_id, doctor_id: doctor, appointment_date: date, appointment_time: time, appointment_type: type, reason: notes || null };
       if (edit) {
+        if (selfService) values.status = 'Scheduled';
         const [result] = await conn.query("UPDATE appointments SET ? WHERE appointment_id=? AND status IN ('Scheduled','Confirmed')", [values, id]);
         if (!result.affectedRows) throw new RequestError(409, 'Appointment cannot be rescheduled');
         return id;

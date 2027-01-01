@@ -40,6 +40,10 @@ export default defineConfig({
           // Store (tiny, keep in main bundle)
           if (id.includes('/src/store/'))      return 'store'
 
+          // The doctor and admin portals both render the schedule editor.
+          if (id.endsWith('/pages/admin/DoctorSchedule.tsx')) return 'shared-schedule'
+          if (id.endsWith('/utils/useResource.tsx')) return 'shared-resource'
+
           // Role chunks — layout + pages grouped together
           if (id.includes('/pages/admin/')    || id.includes('/layout/AdminLayout'))        return 'chunk-admin'
           if (id.includes('/pages/doctor/')   || id.includes('/layout/DoctorLayout'))       return 'chunk-doctor'

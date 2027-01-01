@@ -86,7 +86,7 @@ function Topbar() {
           </button>
 
           {/* Notifications */}
-          {user?.role==='doctor' ? <Link aria-label="Doctor notifications" className="topbar-link btn btn-icon" to="/doctor/notifications"><i className="ti ti-bell fs-16" /></Link> : <div className="dropdown">
+          {user && ['patient','doctor'].includes(user.role) ? <Link aria-label="Notifications" className="topbar-link btn btn-icon" to={'/'+user.role+'/notifications'}><i className="ti ti-bell fs-16" /></Link> : <div className="dropdown">
             <button className="topbar-link btn btn-icon dropdown-toggle drop-arrow-none position-relative"
               data-bs-toggle="dropdown" data-bs-offset="0,24">
               <i className="ti ti-bell-check fs-16 animate-ring"></i>
@@ -124,7 +124,7 @@ function Topbar() {
                   <span className="d-block fs-12 text-muted">{user?.email}</span>
                 </div>
               </div>
-              {user?.role==='doctor' ? <Link className="dropdown-item" to="/doctor/settings">Profile and preferences</Link> : <>
+              {user && ['patient','doctor'].includes(user.role) ? <Link className="dropdown-item" to={'/'+user.role+'/settings'}>Profile and preferences</Link> : <>
               <a href="#" className="dropdown-item"><i className="ti ti-user-circle me-2"></i>My Profile</a>
               <a href="#" className="dropdown-item"><i className="ti ti-settings me-2"></i>Settings</a></>}
               <div className="dropdown-divider"></div>
