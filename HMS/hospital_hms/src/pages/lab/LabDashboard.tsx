@@ -44,14 +44,15 @@ export default function LabDashboard() {
       const res = await axios.get(`/labtest/dashboarddata`);
 
       setStats({
-        today: res.data.stats.today,
-        pending: res.data.stats.pending,
-        processing: res.data.stats.active,
-        completed: res.data.stats.completed
+        today: Number(res.data.stats.today),
+        pending: Number(res.data.stats.pending),
+        processing: Number(res.data.stats.active),
+        completed: Number(res.data.stats.completed)
       });
 
       setPendingTests(res.data.tests);
       setTestCategories(res.data.categories);
+      setMonthlyTotal(Number(res.data.stats.monthly || 0));
 
     } catch (err) {
       console.error(err);
@@ -178,7 +179,7 @@ export default function LabDashboard() {
                     {pendingTests.map((t: any, i: number) => (
                       <tr key={i}>
                         <td>
-                          <span className="fw-medium text-primary">{t.testid}</span>
+                          <Link className="fw-medium text-primary" to={'/lab/tests/'+t.testid}>{t.testid}</Link>
                         </td>
                         <td>{t.patientname}</td>
                         <td className="fw-medium">{t.testname}</td>
@@ -226,7 +227,7 @@ export default function LabDashboard() {
                   <div className="progress" style={{ height: 8 }}>
                     <div
                       className="progress-bar bg-primary"
-                      style={{ width: `${c.count}%` }}
+                      style={{ width: `${100*Number(c.count)/testCategories.reduce((n,item)=>n+Number(item.count),0)}%` }}
                     ></div>
                   </div>
                 </div>
@@ -243,7 +244,7 @@ export default function LabDashboard() {
 
       <div className="footer text-center bg-white p-3 border-top">
         <p className="text-dark mb-0">
-          2025 © <a href="#" className="link-primary">Hashedbit Innovations</a>
+          <Link to="/lab/reports">View laboratory reports</Link>
         </p>
       </div>
     </div>

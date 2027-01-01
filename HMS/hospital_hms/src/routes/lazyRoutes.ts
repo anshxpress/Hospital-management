@@ -70,6 +70,8 @@ export const CheckIn                = lazy(() => import(/* webpackChunkName:"rec
 
 // ─── Pharmacy bundle ────────────────────────────────────────────────────────
 export const PharmacyLayout      = lazy(() => import(/* webpackChunkName:"pharmacy"   */ '../components/layout/PharmacyLayout'))
+export const PharmacyOperations = lazy(() => import('../pages/pharmacy/Operations'))
+export const LabOperations = lazy(() => import('../pages/lab/Operations'))
 export const Inventory = lazy(() => import('../pages/pharmacy/Inventory'))
 export const PharmacyDashboard   = lazy(() => import(/* webpackChunkName:"pharmacy"   */ '../pages/pharmacy/PharmacyDashboard'))
 

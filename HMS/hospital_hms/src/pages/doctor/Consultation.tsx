@@ -105,7 +105,12 @@ function Editor({visit:v}:{visit:Note}) {
             <div className="row g-2">{rx.map(([key,label])=><label key={key} className={key==='instructions'?'col-md-6':'col-md-3'}>{label}
               <input className="form-control" required={key!=='instructions'} value={item[key]}
                 onChange={e=>setItems(items.map((line,i)=>i===index?{...line,[key]:e.target.value}:line))} />
-            </label>)}</div>
+            </label>)}
+              <label className="col-md-3">Total units to supply (optional)
+                <input type="number" min={1} max={2147483647} className="form-control" value={item.units || ''}
+                  onChange={e=>setItems(items.map((line,i)=>i===index?{...line,units:e.target.value}:line))}/>
+              </label>
+            </div>
           </div>)}
         </div>
         {feedback}

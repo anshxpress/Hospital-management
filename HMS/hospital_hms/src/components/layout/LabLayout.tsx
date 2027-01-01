@@ -1,15 +1,19 @@
+import { useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import axios from '@/utils/axiosInstance'
 import RoleLayout from "./RoleLayout";
 
 export default function LabLayout() {
 
+  const {pathname}=useLocation()
   const [badgeCount, setBadgeCount] = useState(0);
 
 
   useEffect(() => {
     fetchCounts();
-  }, []);
+    const timer=window.setInterval(fetchCounts,30000)
+    return ()=>window.clearInterval(timer)
+  }, [pathname]);
 
   const fetchCounts = async () => {
 
@@ -20,7 +24,7 @@ export default function LabLayout() {
       const pending = res.data.stats.pending || 0;
       const active = res.data.stats.active || 0;
 
-      setBadgeCount(pending + active);
+      setBadgeCount(Number(pending) + Number(active));
 
     } catch (err) {
 

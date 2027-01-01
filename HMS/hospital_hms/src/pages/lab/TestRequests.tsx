@@ -143,6 +143,12 @@ export default function TestRequests() {
 
                     <td className="d-flex gap-2">
 
+                        {t.teststatus===0?<button type="button" className="btn btn-sm btn-outline-primary" onClick={async()=>{
+                          try {
+                            await axios.put('/api/lab/requests/'+t.testid+'/start')
+                          } catch { alert('Cannot start this request. Check the current status.') }
+                          await fetchTests()
+                        }}>Start processing</button>:<span className="badge bg-soft-primary text-primary">Processing</span>}
                         {/* Add Result */}
 
                         <Link

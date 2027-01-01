@@ -359,6 +359,7 @@ test('HMS workflows on disposable MySQL', { timeout: 120000 }, async t => {
     });
     await require('./clinical')(t,sql,request,login,base);
     await require('./portal')(t,sql,request,login,base);
+    await require('./departments')(t,sql,request,login);
     await t.test('an admin can provision a fresh login and the new account can refresh its session', async () => {
       const admin = await login('ADMIN');
       const account = {fullName:'New Local User', email:'fresh@hms.test', mobile:'0000000001',

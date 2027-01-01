@@ -33,8 +33,7 @@ export function useSave() {
     setError('')
     setNotice('')
     try {
-      await action()
-      setNotice(success)
+      if (await action() !== false) setNotice(success)
     } catch(e) { setError(message(e)) }
     finally {setBusy(false)}
   }

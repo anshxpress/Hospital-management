@@ -39,6 +39,7 @@ module.exports = async (t,sql,request,login,base) => {
   });
   await t.test('draft conflict and protected appointment state',async()=>{
     await call('PUT',path,400,{...draft,items:[{medicine:'Incomplete'}]});
+    await call('PUT',path,400,{...draft,items:[{...draft.items[0],units:'-1'}]});
     assert.equal((await call('PUT',path,200,draft)).version,1);
     await call('PUT',path,409,draft);
     assert.equal((await get(path)).medicines[0].medicine,'Example item');

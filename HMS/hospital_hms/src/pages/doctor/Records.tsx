@@ -10,7 +10,7 @@ function Prescription({row}:{row:Note}) {
     <h5>Prescription {row.withdrawn_at && <span className="text-danger">Withdrawn</span>}</h5>
     {row.withdrawn_at && <p className="text-danger">{timestamp(row.withdrawn_at)} · {row.withdrawal_reason}</p>}
     {row.medicines.map((item,i)=><div className="border-top py-2" key={i}>
-      <strong>{i+1}. {item.medicine}</strong>
+      <strong>{i+1}. {item.medicine}</strong>{item.units && <span> · Supply {item.units} units</span>}
       <div>{item.dose} · {item.route} · {item.frequency} · {item.duration}</div>
       {item.instructions && <div>{item.instructions}</div>}
     </div>)}

@@ -65,6 +65,7 @@ function mount(paths, name, read = [], write = []) {
 const reception = ['RECEPTIONIST'];
 const directory = ['RECEPTIONIST', 'ACCOUNTANT'];
 const pharmacy = ['PHARMACY','PHARMACIST'];
+mount('/api/pharmacy','pharmacy',pharmacy,pharmacy);
 mount(['/api/medicines','/medicines'], 'medicines', pharmacy, pharmacy);
 mount('/profile', 'userdetails');
 mount('/users', 'users');

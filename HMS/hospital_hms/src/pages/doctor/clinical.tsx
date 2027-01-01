@@ -5,7 +5,7 @@ export const base = '/api/clinical'
 export type Profile = {doctor_id:number,full_name:string,specialization:string,license_number:string,qualification:string,today:string,visit_filter:string}
 export type Visit = {appointment_id:number, patient_id:number, patient:string, date:string, time:string, status:string,
   reason:string, type:string, today:number, version:number|null, signed_at:string|null}
-export type Item = {medicine:string,dose:string,route:string,frequency:string,duration:string,instructions:string}
+export type Item = {units?:string,medicine:string,dose:string,route:string,frequency:string,duration:string,instructions:string}
 export type Note = Visit & {complaint:string,findings:string,diagnosis:string,plan:string,follow_up:string,
   medicines:Item[],signed_name:string,registration:string,withdrawn_at:string,withdrawal_reason:string,dob:string,
   own:number,addenda:{note:string,created_at:string}[],allergies:string,chronic_diseases:string,gender:string,blood_group:string}

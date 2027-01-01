@@ -8,6 +8,7 @@ export default function AddResult() {
 
   const navigate = useNavigate();
 
+  const [notice,setNotice]=useState('')
   const [tests, setTests] = useState<any[]>([]);
   const [selectedTest, setSelectedTest] = useState<any>(null);
 
@@ -19,21 +20,26 @@ export default function AddResult() {
   }, []);
 
   useEffect(() => {
+    setNotice('');
+    setSelectedTest(null);
     if (testid) {
         axios
             .get(`/labtest/gettest/${testid}`)
             .then((res) => {
-                setSelectedTest(res.data);
+                if([0,1].includes(res.data.teststatus)) setSelectedTest(res.data)
+                else setNotice('This request is already closed.')
             })
         .catch((err) => {
-            console.error("Error fetching test", err);
+            setNotice('Request unavailable.')
         });
     }
   }, [testid]);
 
   const fetchPendingTests = async () => {
-    const res = await axios.get(`/labtest/pendingtests`);
-    setTests(res.data);
+    try {
+      const res = await axios.get('/labtest/pendingtests')
+      setTests(res.data)
+    } catch { setNotice('Could not load open tests.') }
   };
 
   const validationSchema = Yup.object({
@@ -61,6 +67,7 @@ export default function AddResult() {
       <div className="card">
         <div className="card-body">
 
+          {notice && <p className="alert alert-warning" role="alert">{notice} <Link to="/lab/tests">View requests</Link></p>}
           {/* Select Test */}
 
             {!testid && (
@@ -82,7 +89,7 @@ export default function AddResult() {
                     {tests.map((t) => (
 
                         <option key={t.testid} value={t.testid}>
-                        {t.patientname} - {t.testname}
+                        #{t.testid} · {t.patientname} - {t.testname}
                         </option>
 
                     ))}

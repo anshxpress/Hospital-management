@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import {Link} from 'react-router-dom'
 import ReportLink from './ReportLink'
 import axios from '@/utils/axiosInstance'
 
@@ -56,7 +57,7 @@ export default function TestResults() {
 
                   <tr key={r.testid}>
 
-                    <td>{r.testid}</td>
+                    <td><Link to={'/lab/tests/'+r.testid}>{r.testid}</Link></td>
                     <td>{r.patientname}</td>
                     <td>{r.testname}</td>
                     <td>{r.testcategory}</td>

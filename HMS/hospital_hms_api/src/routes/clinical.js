@@ -105,7 +105,9 @@ route('get','/visits/:id',clinicians,visit);
 
 function medication(item) {
   check(item && typeof item === 'object','Invalid prescription item');
-  return {medicine:field(item.medicine,150),dose:field(item.dose,100),route:field(item.route,80),
+  const units=item.units==null || item.units==='' ? null : item.units;
+  check(units===null || (validId(units) && Number(units)<=2147483647),'Supply quantity must be a positive whole number');
+  return {...(units===null?{}:{units:String(units)}),medicine:field(item.medicine,150),dose:field(item.dose,100),route:field(item.route,80),
     frequency:field(item.frequency,120),duration:field(item.duration,100),instructions:field(item.instructions,500,false)};
 }
 function editable(row) {

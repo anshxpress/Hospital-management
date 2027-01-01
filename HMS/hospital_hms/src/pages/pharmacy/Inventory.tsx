@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import api from '@/utils/axiosInstance'
 
 type Medicine = { medicine_id:number, medicine_name:string, generic_name?:string, dosage_forms?:string, manufacturer?:string }
-type Batch = Medicine & { batch_id:number, batch_number:string, expiry:string, days_left:number, quantity_available:number, quantity_total:number, rack_location?:string }
+type Batch = Medicine & { batch_id:number, batch_number:string, expiry:string, days_left:number, quantity_available:number, quantity_total:number, selling_price?:string,rack_location?:string }
 type Movement = { medicine_name:string, batch_number:string, id:number, quantity_delta:number, reason:string, created_at:string, recorded_by:number }
 const base = '/api/medicines'
 
@@ -62,6 +62,18 @@ export default function Inventory() {
     }
   }
 
+  async function setPrice(row:Batch) {
+    const amount=prompt('Final selling price per unit for '+row.medicine_name+' / '+row.batch_number+' (Rs.)',row.selling_price || '')
+    if(amount===null) return
+    if(!/^(0|[1-9]\d{0,7})(\.\d{1,2})?$/.test(amount.trim())) {setError('Enter a price with up to two decimal places.');return}
+    setBusy(true)
+    setError('')
+    try {
+      await api.put(base+'/editMedicineBatch/'+row.batch_id,{selling_price:amount.trim()})
+      await load()
+    } catch {setError('Unable to update price.');setBusy(false)}
+  }
+
   async function archive(row:Medicine) {
     if (!confirm('Archive '+row.medicine_name+'?')) return
     setBusy(true)
@@ -103,6 +115,7 @@ export default function Inventory() {
           <label className="col-md-2">Batch number<input className="form-control" required name="batch_number" maxLength={80} /></label>
           <label className="col-md-2">Expiry date<input className="form-control" required name="expiry_date" type="date" /></label>
           <label className="col-md-2">Quantity<input className="form-control" required name="quantity_total" min="1" type="number" /></label>
+          <label className="col-md-3">Final unit price (Rs.)<input className="form-control" type="number" step="0.01" min={0} name="selling_price"/></label>
           <label className="col-md-3">Rack<input className="form-control" name="rack_location" maxLength={100} /></label>
         </>}
         <div className="col-auto"><button className="btn btn-primary">{catalog ? 'Save medicine' : batch ? 'Record adjustment' : 'Receive stock'}</button>
@@ -117,9 +130,10 @@ export default function Inventory() {
         {catalog ? <table className="table"><thead><tr><th>Medicine</th><th>Generic</th><th>Form</th><th>Manufacturer</th><th>Actions</th></tr></thead>
           <tbody>{list.map(m=><tr key={m.medicine_id}><td>{m.medicine_name}</td><td>{m.generic_name}</td><td>{m.dosage_forms}</td><td>{m.manufacturer}</td>
             <td><button className="btn btn-sm btn-light" onClick={()=>setEdit(m)}>Edit</button> <button className="btn btn-sm btn-outline-danger" onClick={()=>archive(m)}>Archive</button></td></tr>)}</tbody>
-        </table> : <table className="table"><thead><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Rack</th><th>Remaining / received</th><th>Action</th></tr></thead>
+        </table> : <table className="table"><thead><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Unit price</th><th>Rack</th><th>Remaining / received</th><th>Action</th></tr></thead>
           <tbody>{stock.map(b=><tr key={b.batch_id}><td>{b.medicine_name} {b.dosage_forms}</td><td>{b.batch_number}</td>
             <td>{b.expiry} {b.days_left<=30 && <span className="text-danger">{b.days_left<=0?'Expired':'Expiring soon'}</span>}</td>
+            <td>{b.selling_price!=null?'Rs. '+b.selling_price:'Unpriced'} {!alerts && <button className="btn btn-sm btn-link" onClick={()=>setPrice(b)}>Edit price</button>}</td>
             <td>{b.rack_location}</td><td>{b.quantity_available} / {b.quantity_total} {b.quantity_available<=10 && <span className="text-warning">Low</span>}</td>
             <td>{alerts ? <Link to="/pharmacy/stock">View stock</Link> : <button className="btn btn-sm btn-outline-primary" onClick={()=>setBatch(b)}>Adjust</button>}</td></tr>)}</tbody>
         </table>}

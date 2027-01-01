@@ -18,9 +18,9 @@ import {
   DoctorLayout,      DoctorDashboard, DoctorPortal, DoctorLeave,
   PatientLayout,     PatientDashboard, PatientPortal,
   ReceptionistLayout,ReceptionistDashboard, PatientList, AddPatient, AppointmentList, BookAppointment, EditAppointment, CheckIn,
-  PharmacyLayout,    PharmacyDashboard, Inventory,
+  PharmacyLayout,    PharmacyDashboard, Inventory, PharmacyOperations,
   AccountantLayout,  AccountantDashboard, InvoiceList, InvoiceForm, InvoiceDetails,
-  LabLayout,         LabDashboard,
+  LabLayout,         LabDashboard, LabOperations,
   HRLayout,          HRDashboard,
   InsuranceLayout,   InsuranceDashboard,
   AdminIPDAdmissions, AdminIPDDetails,
@@ -219,15 +219,15 @@ export default function App() {
             <Route path="/pharmacy" element={<PharmacyLayout />}>
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard"       element={<PharmacyDashboard />} />
-              <Route path="prescriptions"   element={<StarterPage />} />
+              <Route path="prescriptions"   element={<PharmacyOperations />} />
               <Route path="medicines" element={<Inventory key="medicines" />} />
               <Route path="stock" element={<Inventory key="stock" />} />
               <Route path="alerts" element={<Inventory key="alerts" />} />
-              <Route path="dispense"        element={<StarterPage />} />
-              <Route path="sales"           element={<StarterPage />} />
-              <Route path="orders"          element={<StarterPage />} />
-              <Route path="notifications"   element={<StarterPage />} />
-              <Route path="settings"        element={<StarterPage />} />
+              <Route path="dispense"        element={<PharmacyOperations />} />
+              <Route path="sales"           element={<PharmacyOperations />} />
+              <Route path="orders"          element={<PharmacyOperations />} />
+              <Route path="notifications"   element={<PharmacyOperations />} />
+              <Route path="settings"        element={<PharmacyOperations />} />
             </Route>
           </Route>
 
@@ -269,11 +269,11 @@ export default function App() {
               <Route path="patients" element={<LabPatients />} />
               <Route path="patients/:patient_id" element={<PatientTestHistory />} />
 
-              <Route path="stock"           element={<StarterPage />} />
-              <Route path="equipment"       element={<StarterPage />} />
-              <Route path="reports"         element={<StarterPage />} />
-              <Route path="notifications"   element={<StarterPage />} />
-              <Route path="settings"        element={<StarterPage />} />
+              <Route path="stock"           element={<LabOperations />} />
+              <Route path="equipment"       element={<LabOperations />} />
+              <Route path="reports"         element={<LabOperations />} />
+              <Route path="notifications"   element={<LabOperations />} />
+              <Route path="settings"        element={<LabOperations />} />
             </Route>
           </Route>
 

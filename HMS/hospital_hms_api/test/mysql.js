@@ -78,6 +78,9 @@ module.exports = async function start(t, beforeSprint2) {
   const portal = fs.readFileSync(path.join(__dirname,'../scripts/upgrade_sprint4.sql'),'utf8');
   await setup.query(portal);
   await setup.query(portal);
+  const operations = fs.readFileSync(path.join(__dirname,'../scripts/upgrade_sprint5.sql'),'utf8');
+  await setup.query(operations);
+  await setup.query(operations);
   // Exercise cutover only on the verified, disposable instance. All subsequent
   // migration checks and app connections must use the replacement credential.
   const replacement = randomBytes(32).toString('hex');

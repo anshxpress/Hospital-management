@@ -69,7 +69,7 @@ async function install(root) {
     execFileSync(process.execPath,[path.join(__dirname,name+'.js')],{cwd:api,windowsHide:true,
       env:{...process.env,...app,NODE_ENV:'test',DB_USER:'root',DB_PASSWORD:fs.readFileSync(path.join(home,'root.local'),'utf8')}});
   }
-  for (const name of ['upgrade_sprint2','upgrade_sprint3','upgrade_sprint4']) await run(name);
+  for (const name of ['upgrade_sprint2','upgrade_sprint3','upgrade_sprint4','upgrade_sprint5']) await run(name);
   const accounts = roles.map(role=>({role,email:role+'@hms.test',password:randomBytes(15).toString('base64url')}));
   write(credentials,JSON.stringify(accounts,null,2)+'\n');
   for (const {role,email,password} of accounts) {
@@ -92,6 +92,17 @@ async function verify(app) {
     const [[{total}]] = await conn.query('SELECT COUNT(*) AS total FROM users WHERE isactive=1');
     console.log('Local schema verified. Active accounts:',total);
   } finally { await conn.end(); }
+}
+
+async function verifyExisting() {
+  if (process.argv.includes('--upgrade-sprint5')) {
+    const root = await connect('root',fs.readFileSync(path.join(home,'root.local'),'utf8'));
+    try {
+      await root.query('USE hms_local');
+      await root.query(fs.readFileSync(path.join(__dirname,'upgrade_sprint5.sql'),'utf8'));
+    } finally { await root.end(); }
+  }
+  await verify(require('dotenv').parse(fs.readFileSync(config)));
 }
 
 async function startDatabase() {
@@ -131,7 +142,7 @@ async function startDatabase() {
     try { await install(root); } finally { await root.end(); }
     fs.unlinkSync(init);
   } else {
-    await verify(require('dotenv').parse(fs.readFileSync(config)));
+    await verifyExisting();
   }
 }
 
@@ -146,7 +157,7 @@ function listening(port,host) {
 async function main() {
   if (await listening(port,host)) {
     if (!fs.existsSync(config)) throw Error('Port 3317 is occupied. No database changes made.');
-    await verify(require('dotenv').parse(fs.readFileSync(config)));
+    await verifyExisting();
   } else await startDatabase();
   console.log('Persistent MySQL available on 127.0.0.1:3317. Initial accounts in '+credentials);
   if (process.argv.includes('--db-only')) return;

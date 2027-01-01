@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core'
 
 const api = createRequire(new URL('../../hospital_hms_api/package.json', import.meta.url))
 
-test('Sprint 4 in Chrome with an isolated API and MySQL', { timeout: 180000 }, async t => {
+test('Sprint 5 in Chrome with an isolated API and MySQL', { timeout: 180000 }, async t => {
   const sql = await api('./test/mysql')(t)
   const password = 'example-test-password'
   const hash = await api('bcryptjs').hash(password + process.env.SECRET_KEY, 4)
@@ -212,6 +212,8 @@ test('Sprint 4 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
       }
       await page.getByRole('button', {name:'Create request'}).click()
       await page.getByText('Example test', {exact:true}).first().waitFor()
+      await page.getByRole('button',{name:'Start processing'}).click()
+      await page.locator('tbody').getByText('Processing',{exact:true}).waitFor()
       await page.goto('/lab/results/new')
       await page.locator('.content select').first().selectOption('1')
       await page.locator('[name=performedby]').fill('Test technician')
@@ -334,6 +336,7 @@ test('Sprint 4 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
       for (const label of ['Medicine and strength','Dose','Route','Frequency','Duration']) {
         await page.getByLabel(label,{exact:true}).fill('Example '+label)
       }
+      await page.getByLabel(/Total units to supply/).fill('3')
       await page.getByRole('button',{name:'Save draft'}).click()
       await page.getByText('Draft saved.',{exact:true}).waitFor()
       await page.reload()
@@ -423,6 +426,73 @@ test('Sprint 4 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
       await page.goto('/pharmacy/alerts')
       await page.getByText('9 / 12').waitFor()
     }))
+    const fillFields=async(page,fields)=>{
+      for (const [name,value] of Object.entries(fields)) await page.locator('[name='+name+']').fill(value)
+    }
+    await t.test('receive an order and dispense a signed prescription into sales',()=>run('pharmacy',async page=>{
+      await page.goto('/pharmacy/medicines')
+      await page.locator('[name=medicine_name]').fill('Example Medicine and strength')
+      await page.getByRole('button',{name:'Save medicine'}).click()
+      await page.getByText('Medicine saved.').waitFor()
+      await page.goto('/pharmacy/orders')
+      await page.locator('[name=medicine_id]').selectOption('2')
+      await fillFields(page,{supplier:'Sample supplier',quantity:'8',unit_cost:'2'})
+      await page.getByRole('button',{name:'Place order'}).click()
+      await page.getByRole('button',{name:'Receive',exact:true}).click()
+      await fillFields(page,{batch_number:'ORDER-1',selling_price:'3.75',expiry_date:'2099-02-10'})
+      await page.getByRole('button',{name:'Receive full order'}).click()
+      await page.locator('tbody').getByText('Received',{exact:true}).waitFor()
+      await page.goto('/pharmacy/prescriptions')
+      await page.locator('[name=batch_id]').selectOption({index:1})
+      assert.equal(await page.locator('[name=quantity]').inputValue(),'3')
+      assert.equal(await page.locator('[name=quantity]').isEditable(),false)
+      await page.locator('[name=method]').selectOption('Cash')
+      await page.getByLabel(/I verified/).check()
+      await page.getByRole('button',{name:'Dispense Rs. 11.25'}).click()
+      await page.getByText(/sale and stock movement/).waitFor()
+      await page.goto('/pharmacy/dispense')
+      await page.getByText('ORDER-1',{exact:true}).waitFor()
+      await page.goto('/pharmacy/sales')
+      await page.locator('tbody').getByText('Rs. 11.25').waitFor()
+      await page.goto('/pharmacy/stock')
+      await page.getByText('5 / 8').waitFor()
+    }))
+    await t.test('lab manages supplies, service logs and prints a workload report',()=>run('lab',async page=>{
+      await page.goto('/lab/stock')
+      await fillFields(page,{item:'Test supply',unit:'box',lot:'LAB-1',expiry:'2099-02-01',quantity:'10',reorder_level:'7'})
+      await page.getByRole('button',{name:'Receive lot'}).click()
+      await page.getByRole('button',{name:'Adjust',exact:true}).click()
+      await page.locator('[name=action]').selectOption('Used')
+      await fillFields(page,{note:'Routine count',quantity:'3'})
+      await page.getByRole('button',{name:'Record movement'}).click()
+      await page.getByText('Used - Routine count').waitFor()
+      await page.goto('/lab/equipment')
+      await fillFields(page,{asset_tag:'ASSET-1',name:'Device',location:'Room A',service_due:'2099-01-01',note:'Initial setup'})
+      await page.getByRole('button',{name:'Register asset'}).click()
+      await page.getByRole('button',{name:'Update',exact:true}).click()
+      await page.locator('[name=status]').selectOption('Maintenance')
+      await page.locator('[name=note]').fill('Inspection')
+      await page.getByRole('button',{name:'Save service update'}).click()
+      await page.getByText('Inspection',{exact:true}).waitFor()
+      await page.goto('/lab/reports')
+      await fillFields(page,{from:'2000-01-01',to:'2099-12-01'})
+      await page.getByRole('button',{name:'Apply dates'}).click()
+      await page.locator('tbody').getByText('Example',{exact:true}).first().waitFor()
+      await page.getByRole('button',{name:'Print report'}).click()
+      await page.waitForFunction(()=>document.title==='Print requested')
+    }))
+    for (const role of ['lab','pharmacy']) await t.test(role+' reminders and settings',()=>run(role,async page=>{
+      await page.goto('/'+role+'/notifications')
+      await page.getByText(role==='lab'?'Test supply / LAB-1':'Example Medicine and strength / ORDER-1').waitFor()
+      await page.getByRole('link',{name:'Notification preferences'}).click()
+      await fillFields(page,{warning_days:'15'})
+      await page.locator('[name=show_queue]').uncheck()
+      await page.getByRole('button',{name:'Save preferences'}).click()
+      await page.getByText('Notification preferences saved.').waitFor()
+      await page.reload()
+      assert.equal(await page.locator('[name=warning_days]').inputValue(),'15')
+      assert.equal(await page.locator('[name=show_queue]').isChecked(),false)
+    }))
     for (const [role,section] of [['hr','Active departments'],['insurance','Policies by expiry date'],
         ['patient','Upcoming appointments'],['doctor','Assigned patients and their next hospital visit'],['accountant','Recent invoices']]) {
       await t.test(role+' dashboard loads',()=>run(role,async page=>{
@@ -460,6 +530,7 @@ test('Sprint 4 in Chrome with an isolated API and MySQL', { timeout: 180000 }, a
       await page.getByText('Example assessment',{exact:true}).waitFor()
       await page.goto('/patient/prescriptions')
       await page.getByText('Example Medicine and strength',{exact:true}).waitFor()
+      await page.getByText('Supply 3 units',{exact:true}).waitFor()
       await page.getByRole('button',{name:'Print',exact:true}).first().click()
       await page.waitForFunction(()=>document.title==='Print requested')
       await page.goto('/patient/lab')

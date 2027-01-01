@@ -1,3 +1,4 @@
+import ReportLink from './ReportLink'
 import { useEffect, useState } from "react";
 import axios from '@/utils/axiosInstance'
 import { useParams, Link } from "react-router-dom";
@@ -5,14 +6,17 @@ import { useParams, Link } from "react-router-dom";
 export default function TestRequestDetails() {
 
   const { testid } = useParams();
+  const [failed,setFailed]=useState(false)
   const [test, setTest] = useState<any>(null);
 
 
   useEffect(() => {
     fetchTest();
-  }, []);
+  }, [testid]);
 
   const fetchTest = async () => {
+    setFailed(false)
+    setTest(null)
 
     try {
 
@@ -22,12 +26,13 @@ export default function TestRequestDetails() {
 
     } catch (err) {
 
-      console.error(err);
+      setFailed(true);
 
     }
 
   };
 
+  if (failed) return <div className="content" role="alert">Could not load this request. <Link to="/lab/tests">Back to requests</Link></div>
   if (!test) return <p>Loading...</p>;
 
   const formatDate = (date:any) => {
@@ -135,12 +140,12 @@ export default function TestRequestDetails() {
 
           <div className="mt-3">
 
-            <Link
+            {test.teststatus===2 ? <ReportLink url={test.reportlink} id={test.testid}/> : <Link
               to={`/lab/results/new?testid=${test.testid}`}
               className="btn btn-success me-2"
             >
               Add Result
-            </Link>
+            </Link>}
 
             <Link
               to="/lab/tests"

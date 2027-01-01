@@ -82,6 +82,8 @@ router.delete('/deleteMedicine/:medicine_id',handler(async (req,res) => {
     if (!medicine) throw new RequestError(404,'Medicine unavailable');
     const [stock] = await conn.query('SELECT batch_id FROM medicine_batches WHERE medicine_id=? AND quantity_available>0',[key]);
     if (stock.length) throw new RequestError(409,'Record remaining stock before archiving');
+    const [orders]=await conn.query("SELECT id FROM pharmacy_orders WHERE medicine_id=? AND status='Open'",[key]);
+    if (orders.length) throw new RequestError(409,'Receive or cancel the open purchase orders before archiving');
     await conn.query('UPDATE medicines SET is_active=0 WHERE medicine_id=?',[key]);
   });
   res.json({success:true});

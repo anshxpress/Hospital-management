@@ -1,10 +1,10 @@
-# HMS Sprint 4 development guide
+# HMS Sprint 5 development guide
 
 The Express API and React client now share one session flow. This branch is for development and testing. Review access assignments, the existing database and billing rules before using it with hospital records.
 
 ## Persistent workstation installation
 
-From the API directory, open `Start Local HMS.cmd` or run `npm run local` with Node 22, MySQL 8 on PATH and both workspaces' dependencies installed. Keep the terminal open. Use [the regular sign-in page](http://localhost:5173/login) and the new accounts from `.hms.local/accounts.local`. The first launch may take several minutes. The launcher creates the schema through Sprint 4 and nine role accounts. It creates no clinical profiles or patient records.
+From the API directory, open `Start Local HMS.cmd` or run `npm run local` with Node 22, MySQL 8 on PATH and both workspaces' dependencies installed. Keep the terminal open. Use [the regular sign-in page](http://localhost:5173/login) and the new accounts from `.hms.local/accounts.local`. The first launch may take several minutes. The launcher creates the schema through Sprint 5 and nine role accounts. It creates no clinical profiles or patient records.
 
 - MySQL listens on 127.0.0.1 port 3317. The API on port 4000 uses `hms_app` with read and write permissions on `hms_local`. The root password is stored separately for local administration. Keep all of `.hms.local` private, including backups. The credentials file contains initial passwords only.
 - The regular API and schema checker use `.hms.local/app.env` in preference to the original `.env` when this installation exists. Restart any already running API after the first setup. The API root returns `workspace` set to `local` for this configuration. Tests and the disposable demo use separate databases.
@@ -35,14 +35,46 @@ Use Node 22 and MySQL 8. Run `npm ci` in both `hospital_hms_api` and `hospital_h
 4. Confirm the billing and OT tables are present. If missing, review and run the corresponding migration below. Run `scripts/upgrade_sprint2.sql` on the backed-up staging copy before starting this version. Rerun the current script if you installed the first Sprint 2 changes. It adds nullable snapshots for rates, deposits and appointment durations, a patient registration lock, billing history, password resets, lab reports and inventory tables. If medicine tables already exist, compare their types, keys and constraints with the script first. Existing tables are preserved. It can be run again. MySQL DDL can commit individually, so keep the backup until verification finishes.
 5. Run `scripts/upgrade_sprint3.sql` after Sprint 2. The migration adds doctor account links, consultations, clinical orders, addenda, leave, reviews and preferences. It preserves appointments and does not assign any accounts. Confirm that existing foreign key types match the baseline on staging.
 6. Apply `scripts/upgrade_sprint4.sql` after Sprint 3 to create patient preferences and payment submissions. Verify the billing and user key types first.
-7. Run `npm run db:check` with the API environment pointing to the staging database. It reads MySQL metadata only and exits with a nonzero status if required tables, columns or selected transaction and length checks fail. It does not inspect patient data or write to the database. Compare status values, data types, indexes, defaults and foreign keys separately. Check booking rules and role assignments before rollout. The application never infers a patient relationship from matching user and patient numbers. No assignments are created by the upgrade. Check historical rows where a legacy patient write produced only a user account.
-8. The API never migrates a database at startup. The local launcher only provisions its own new data directory. Apply approved changes separately. If rollout fails, restore the previous build and staging snapshot together before retrying.
+7. Apply `scripts/upgrade_sprint5.sql` after Sprint 4. The seven new tables require the existing user, consultation, medicine and batch keys. The script leaves existing inventory, prescriptions and users unchanged.
+8. Run `npm run db:check` with the API environment pointing to the staging database. It reads MySQL metadata only and exits with a nonzero status if required tables, columns or selected transaction and length checks fail. It does not inspect patient data or write to the database. Compare status values, data types, indexes, defaults and foreign keys separately. Check booking rules and role assignments before rollout. The application never infers a patient relationship from matching user and patient numbers. No assignments are created by the upgrade. Check historical rows where a legacy patient write produced only a user account.
+9. The API never migrates a database at startup. The workstation launcher provisions new installations and can upgrade its own existing directory when explicitly requested. Apply approved changes separately. If rollout fails, restore the previous build and staging snapshot together before retrying.
 
 ### Empty development database
 
-Run `scripts/core.sql` once in the empty database, followed by `scripts/patient_access.sql`. The appointment type column is included. With the development database selected through the local API environment, run `node scripts/migrate_billing.js` and `node scripts/migrate_ot.js`. Then run `scripts/upgrade_sprint2.sql` followed by `scripts/upgrade_sprint3.sql` and `scripts/upgrade_sprint4.sql` in the same database and verify with `npm run db:check`. The development baseline includes supporting tables for notices, cities, complaints, profiles, contacts and testimonials. Their UI work remains outside Phase 1.
+Run `scripts/core.sql` once in the empty database, followed by `scripts/patient_access.sql`. The appointment type column is included. With the development database selected through the local API environment, run `node scripts/migrate_billing.js` and `node scripts/migrate_ot.js`. Then run `scripts/upgrade_sprint2.sql` followed by `scripts/upgrade_sprint3.sql`, `scripts/upgrade_sprint4.sql` and `scripts/upgrade_sprint5.sql` in the same database and verify with `npm run db:check`. The development baseline includes supporting tables for notices, cities, complaints, profiles, contacts and testimonials. Their UI work remains outside Phase 1.
 
 Provision an administrator through the organization's account setup process. The application expects a bcrypt hash of the password followed by the existing server pepper. Only the isolated demo launcher creates demo accounts. The integration tests provision their own temporary accounts automatically.
+
+## Sprint 5 pharmacy and laboratory
+
+For an existing Sprint 4 workstation, run `npm run local -- --upgrade-sprint5` once from this API directory. This option checks the private server data directory on loopback before applying the migration. Normal starts verify the schema without updating it. Test staging separately and keep a verified backup.
+
+### Pharmacy
+
+1. Add a medicine and receive a batch on **Stock**, or place an internal **Purchase order** and receive it in full. Orders record one medicine and one lot per receipt. Suppliers are contacted separately. An open order may be cancelled. Receiving and cancelling are mutually exclusive.
+2. Set the final selling price per unit on the batch, including any applicable adjustments. Older unpriced lots require **Edit price** before dispensing. A zero price requires **No charge**.
+3. **Prescriptions** shows unfilled lines from completed signed visits for active patients. The doctor's medicine and strength field must match the catalog name followed by the form and strength, ignoring case and redundant spaces. Enter strength once. Ask the prescriber to resolve mismatches. A recorded supply count is fixed. When absent, verify the full quantity with the prescriber first. Check patient identity, the item, strength, quantity and payment at handover.
+4. One fill per signed line is supported. Partial fills, substitutions and automatic dose calculations are outside this workflow. One transaction checks the current signature, withdrawal, lot, available units and price, then writes the sale and stock movement. Later withdrawal is flagged in the log. Review stock adjustments separately. Sales record completed payments without collecting card details, charging a payment provider or automatically creating a second patient invoice.
+
+| API under `/api/pharmacy` | Function |
+| --- | --- |
+| GET /prescriptions | Signed open items and eligible batches |
+| POST /dispense | Submit appointment_id, line_number, batch_id, quantity, unit_price, method and verified |
+| GET /dispense | Dispense history and sale amounts |
+| GET or POST /orders, PUT /orders/:id | Review, place, receive or cancel a purchase order |
+
+### Laboratory
+
+Requests can move from pending to processing before result entry. Completed results remain accessible through test details, patient history and the signed-in PDF endpoint. The workload report groups active requests by category and request date. It shows completed and outstanding counts and average elapsed calendar days where both dates are available.
+
+| API under `/api/lab` | Function |
+| --- | --- |
+| PUT /requests/:id/start | Mark a pending request as processing |
+| GET or POST /stock, POST /stock/:id | Track lots, expiry, integer quantities and reorder levels. Record receipts, usage and discards with a reason and current version. Expired lots permit disposal only. |
+| GET or POST /equipment, PUT /equipment/:id | Register equipment and log status, location, maintenance and next service date with a version check. Retirement is final. |
+| GET /reports?from=2026-01-01&to=2026-12-31 | Workload by request date. Both bounds are optional and inclusive. |
+
+Both departments support `GET /notifications` and `GET` or `PUT /settings` under their respective API paths. Choose a warning period of 1–365 days and whether to show open work. Notifications are displayed in the app. The inventory and dispensing rules remain independent of those preferences.
 
 ## Sprint 4 patient portal
 

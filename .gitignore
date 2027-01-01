@@ -95,6 +95,7 @@ dumps/
 !/HMS/hospital_hms_api/scripts/upgrade_sprint2.sql
 !/HMS/hospital_hms_api/scripts/upgrade_sprint3.sql
 !/HMS/hospital_hms_api/scripts/upgrade_sprint4.sql
+!/HMS/hospital_hms_api/scripts/upgrade_sprint5.sql
 *.dump
 *.db
 *.db-*

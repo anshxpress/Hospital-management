@@ -5,6 +5,7 @@ const router = express.Router();
 const db = require('../config/db');
 
 const pool = db.promise();
+router.use(require('./labOperations'));
 
 //http://localhost:4000/labtest/dashboarddata
 router.get('/dashboarddata', async (req, res) => {
@@ -16,6 +17,7 @@ router.get('/dashboarddata', async (req, res) => {
           SUM(teststatus = 0) as pending,
           SUM(teststatus = 1) as active,
           SUM(teststatus = 2) as completed,
+          SUM(YEAR(testdate)=YEAR(CURDATE()) AND MONTH(testdate)=MONTH(CURDATE())) AS monthly,
           SUM(DATE(testdate) = CURDATE()) as today
         FROM labtest
         WHERE isactive = 1
@@ -126,11 +128,12 @@ router.get('/pendingtests', async (req, res) => {
         patientname,
         testname,
         referredby,
+        teststatus,
         priority
       FROM labtest
       WHERE teststatus IN (0,1)
       AND isactive = 1
-      ORDER BY testdate DESC
+      ORDER BY priority='Urgent' DESC, testdate, testid
     `);
 
     res.json(rows);

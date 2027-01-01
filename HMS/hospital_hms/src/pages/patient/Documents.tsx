@@ -65,7 +65,7 @@ function Summary({row,rx}:{row:RecordRow,rx:boolean}) {
     {row.withdrawn_at && <p className="alert alert-danger">Prescription withdrawn · {timestamp(row.withdrawn_at)} · {row.withdrawal_reason}</p>}
     {!!row.medicines.length && !row.withdrawn_at && <div className="table-responsive">
       <table className="table"><thead><tr><th>Medicine</th><th>Dose</th><th>Route</th><th>Frequency</th><th>Duration</th><th>Instructions</th></tr></thead>
-        <tbody>{row.medicines.map((m,i)=><tr key={i}><td>{m.medicine}</td><td>{m.dose}</td><td>{m.route}</td><td>{m.frequency}</td><td>{m.duration}</td><td>{m.instructions}</td></tr>)}</tbody>
+        <tbody>{row.medicines.map((m,i)=><tr key={i}><td><span>{m.medicine}</span>{m.units && <div>Supply {m.units} units</div>}</td><td>{m.dose}</td><td>{m.route}</td><td>{m.frequency}</td><td>{m.duration}</td><td>{m.instructions}</td></tr>)}</tbody>
       </table>
     </div>}
   </>
